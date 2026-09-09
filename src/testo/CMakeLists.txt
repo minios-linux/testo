@@ -46,7 +46,20 @@ target_link_libraries(testo testo_core)
 
 file(GLOB UNIT_TESTS_SRCS "unit_tests/*.cpp")
 add_executable(testo_unit_tests ${UNIT_TESTS_SRCS})
-target_sources(testo_unit_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/Channel.cpp)
+target_sources(testo_unit_tests PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/Channel.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/ExecuteContext.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/RecordingProtocol.cpp)
+if (UNIX AND NOT APPLE)
+	target_sources(testo_unit_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/RecordingTransport.cpp)
+endif()
 target_link_libraries(testo_unit_tests testo_core)
+
+if (UNIX AND NOT APPLE)
+	add_executable(testo_ga_record_test_client EXCLUDE_FROM_ALL
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/guest_additions/record_client.cpp)
+	target_link_libraries(testo_ga_record_test_client testo_core)
+endif()
+
 
 add_subdirectory_if_exists(pkg)

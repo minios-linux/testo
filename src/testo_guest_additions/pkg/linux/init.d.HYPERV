@@ -13,6 +13,13 @@
 
 modprobe hv_sock
 
-testo-guest-additions $@
-
-exit $?
+case "${1:-}" in
+	restart|force-reload)
+		shift
+		testo-guest-additions stop || exit "$?"
+		exec testo-guest-additions start "$@"
+		;;
+	*)
+		exec testo-guest-additions "$@"
+		;;
+esac

@@ -1,29 +1,11 @@
 
 #pragma once
 
-#include <mutex>
-#include <map>
-#include <set>
+#include "ExecuteContext.hpp"
 
 #include "Channel.hpp"
 #include "SharedFolder.hpp"
 #include <version_number/VersionNumber.hpp>
-
-struct ExecuteContext {
-	ExecuteContext();
-	~ExecuteContext();
-
-	void set_var(const std::string& var_name, const std::string& var_value, bool global);
-	std::string get_var(const std::string& var_name);
-
-	void unlock(const nlohmann::json& j);
-	nlohmann::json lock();
-
-private:
-	std::mutex mutex;
-	std::map<std::string, std::string> vars;
-	std::set<std::string> global_vars;
-};
 
 struct MessageHandler {
 	MessageHandler() = default;

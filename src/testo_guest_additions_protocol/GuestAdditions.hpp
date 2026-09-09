@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <functional>
 #include <nlohmann/json.hpp>
 
 #include <ghc/filesystem.hpp>
@@ -19,6 +20,9 @@ struct GuestAdditions {
 	void remove_from_guest(const fs::path& path);
 	nlohmann::json execute(const std::string& command, const std::map<std::string, std::string>& vars,
 		const std::function<void(const std::string&)>& callback);
+	// The callback handles each event before a match is acknowledged.
+	// On any exception, discard the connection; the stream may be unfinished.
+	void record(const std::function<void(const nlohmann::json&)>& callback);
 	std::string get_tmp_dir();
 	bool mount(const std::string& folder_name, const fs::path& guest_path, bool permanent);
 	nlohmann::json get_shared_folder_status(const std::string& folder_name);

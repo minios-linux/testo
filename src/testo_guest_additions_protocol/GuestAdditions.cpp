@@ -155,13 +155,32 @@ nlohmann::json GuestAdditions::execute(const std::string& command, const std::ma
 		if (result.count("stdout")) {
 			std::string output_base64 = result.at("stdout");
 			std::vector<uint8_t> output = base64_decode(output_base64);
-			if (output.back() != 0) {
+			if (output.empty() || output.back() != 0) {
 				throw std::runtime_error("Expect null-terminated string");
 			}
 			callback((char*)output.data());
 		}
 		if (result.at("status").get<std::string>() == "finished") {
 			return result;
+		}
+	}
+}
+
+void GuestAdditions::record(const std::function<void(const nlohmann::json&)>& callback) {
+	if (!callback) {
+		throw std::invalid_argument("Recording requires an event callback");
+	}
+	send({{"method", "record"}});
+	while (true) {
+		auto response = recv();
+		const auto status = response.at("status").get<std::string>();
+		if (status == "finished") return;
+		if (status != "pending" && status != "match" && status != "move") {
+			throw std::runtime_error("Unexpected recording status: " + status);
+		}
+		callback(response);
+		if (status == "match") {
+			send({{"status", "ready"}});
 		}
 	}
 }
@@ -272,7 +291,7 @@ nlohmann::json GuestAdditions::recv() {
 		} else {
 			std::string err_base64 = response.at("error");
 			std::vector<uint8_t> err = base64_decode(err_base64);
-			if (err.back() != 0) {
+			if (err.empty() || err.back() != 0) {
 				throw std::runtime_error("Expect null-terminated string");
 			}
 			throw std::runtime_error((char*)err.data());

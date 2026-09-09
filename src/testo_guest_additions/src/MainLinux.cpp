@@ -3,6 +3,7 @@
 #include <string>
 #include <fstream>
 #include <chrono>
+#include <thread>
 
 #include <signal.h>
 
@@ -19,6 +20,8 @@
 #include <clipp.h>
 
 #include "MessageHandler.hpp"
+#include "InputRecorder.hpp"
+#include "ServiceLock.hpp"
 #ifdef __HYPERV__
 #include "HyperVChannel.hpp"
 #elif __QEMU__
@@ -31,6 +34,7 @@ using namespace std::chrono_literals;
 
 #define APP_NAME "testo-guest-additions"
 #define PID_FILE_PATH ("/var/run/" APP_NAME ".pid")
+#define LOCK_FILE_PATH ("/var/run/" APP_NAME ".lock")
 #define LOG_FILE_PATH ("/var/log/" APP_NAME ".log")
 #define LOCAL_SOCKET_PATH ("/var/run/" APP_NAME ".sock")
 
@@ -55,8 +59,8 @@ pid_t get_pid() {
 		return 0;
 	}
 
-	pid_t pid;
-	stream >> pid;
+	pid_t pid = 0;
+	if (!(stream >> pid) || pid <= 1) return 0;
 	return pid;
 }
 
@@ -89,7 +93,15 @@ void remote_handler(HostMessageHandler& message_handler) {
 	while (true) {
 		try {
 			std::shared_ptr<Channel> channel(new QemuLinuxChannel);
-			message_handler.run(channel);
+			while (true) {
+				try {
+					message_handler.run(channel);
+				} catch (const RecordingPeerClosed& error) {
+					// Closing a virtio port discards pending input. Ordinary EOF
+					// already waits for a new peer; do not drop its first request.
+					spdlog::info("{}", error.what());
+				}
+			}
 		} catch (const std::exception& error) {
 			spdlog::error("Error inside QemuLinuxChannel loop: {}", error.what());
 			timer.waitFor(100ms);
@@ -175,6 +187,8 @@ void app_main() {
 }
 
 void start(bool foreground) {
+	ServiceLock instance(LOCK_FILE_PATH);
+	if (!instance) throw std::runtime_error("Service is already running");
 	if (!foreground && daemon(1, 0) < 0) {
 		throw std::system_error(errno, std::system_category());
 	}
@@ -192,12 +206,18 @@ bool pid_is_running_app(pid_t pid) {
 
 void stop() {
 	auto pid = get_pid();
-	if (!pid_is_running_app(pid)) {
-		unlink(PID_FILE_PATH);
-		return;
-	}
+	if (!pid_is_running_app(pid)) return;
 	if (kill(pid, SIGTERM) < 0) {
+		if (errno == ESRCH) return;
 		throw std::system_error(errno, std::system_category());
+	}
+	// SysV restart invokes start as soon as stop returns. Wait until the
+	// old process releases its channel and single-instance lock first.
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (pid_is_running_app(pid)) {
+		if (std::chrono::steady_clock::now() >= deadline)
+			throw std::runtime_error("Timed out stopping Guest Additions");
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
 	}
 }
 

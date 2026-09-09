@@ -1,6 +1,10 @@
 
 #include "MessageHandler.hpp"
 #include "ActiveWindow.hpp"
+#include "InputRecorder.hpp"
+#ifdef __linux__
+#include "RecordingTransport.hpp"
+#endif
 #include <os/Process.hpp>
 #include <os/File.hpp>
 
@@ -24,62 +28,6 @@ std::map<std::string, std::string> get_environment_from_registry() {
 	return result;
 }
 #endif
-
-ExecuteContext::ExecuteContext() {
-	mutex.lock();
-}
-
-ExecuteContext::~ExecuteContext() {
-	mutex.unlock();
-}
-
-void ExecuteContext::set_var(const std::string& var_name, const std::string& var_value, bool global) {
-	std::unique_lock<std::mutex> lock(mutex, std::defer_lock);
-	if (!lock.try_lock()) {
-		throw std::runtime_error("Variables can be set only during 'exec' action");
-	}
-	vars[var_name] = var_value;
-	if (global) {
-		global_vars.insert(var_name);
-	}
-}
-
-std::string ExecuteContext::get_var(const std::string& var_name) {
-	std::unique_lock<std::mutex> lock(mutex, std::defer_lock);
-	if (!lock.try_lock()) {
-		throw std::runtime_error("Variables can be get only during 'exec' action");
-	}
-	auto it = vars.find(var_name);
-	if (it == vars.end()) {
-		throw std::runtime_error("Can't find a variable with a name " + var_name);
-	}
-	return it->second;
-}
-
-void ExecuteContext::unlock(const nlohmann::json& j) {
-	vars.clear();
-	global_vars.clear();
-
-	for (auto& item: j.items()) {
-		vars[item.key()] = item.value();
-	}
-
-	mutex.unlock();
-}
-
-nlohmann::json ExecuteContext::lock() {
-	mutex.lock();
-
-	nlohmann::json j = nlohmann::json::array();
-	for (auto& kv: vars) {
-		j.push_back({
-			{"name", kv.first},
-			{"value", kv.second},
-			{"global", (bool)global_vars.count(kv.first)},
-		});
-	}
-	return j;
-}
 
 void MessageHandler::run(std::shared_ptr<Channel> channel_) {
 	spdlog::info("Waiting for commands");
@@ -106,6 +54,8 @@ void MessageHandler::handle_message() {
 
 	try {
 		do_handle_message(command.at("method").get<std::string>());
+	} catch (const RecordingDisconnected&) {
+		throw; // Reopen the transport instead of contaminating the next session.
 	} catch (const std::exception& error) {
 		spdlog::error("Error in MessageHandler::handle_message: {}", error.what());
 #ifdef WIN32
@@ -131,6 +81,8 @@ void MessageHandler::do_handle_message(const std::string& method_name) {
 		return handle_get_file_info();
 	} else if (method_name == "active_window") {
 		return handle_active_window();
+	} else if (method_name == "record") {
+		return record_input(*channel);
 	} else if (method_name == "copy_file") {
 		return handle_copy_file();
 	} else if (method_name == "copy_files_out") {
@@ -159,6 +111,15 @@ void MessageHandler::send_error(const std::string& error) {
 		response["error"] = base64_encode((uint8_t*)error.data(), error.size() + 1);
 	}
 
+#ifdef __linux__
+	// Recording failures must not switch back to an unbounded write after
+	// the input resources have been released and the peer stopped reading.
+	if (channel->recording_fd() >= 0 && command.count("method") && command.at("method") == "record") {
+		RecordingTransport transport(channel->recording_fd());
+		transport.send(std::move(response));
+		return;
+	}
+#endif
 	channel->send(std::move(response));
 }
 
@@ -385,9 +346,10 @@ void MessageHandler::handle_execute() {
 	}
 
 	{
-		exec_ctx.unlock(vars);
-		SCOPE_EXIT { vars = exec_ctx.lock(); };
+		exec_ctx.begin(vars);
+		SCOPE_EXIT { exec_ctx.cancel(); };
 		rc = do_handle_execute(cmd);
+		vars = exec_ctx.finish();
 	}
 
 	nlohmann::json result = {

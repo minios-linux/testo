@@ -10,3 +10,6 @@ struct ActiveWindowGeometry {
 };
 
 ActiveWindowGeometry get_active_window_geometry();
+
+// Returns root-relative pointer coordinates, or false without an X11 display.
+bool get_pointer_position(int32_t& x, int32_t& y);

@@ -3,6 +3,9 @@
 #ifdef __linux__
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <cctype>
 #include <cstddef>
 #include <cstdlib>
@@ -20,6 +23,8 @@
 #include <vector>
 
 namespace {
+using DesktopClock = std::chrono::steady_clock;
+thread_local DesktopClock::time_point desktop_deadline;
 
 struct SessionCandidate {
 	std::string display_number;
@@ -70,6 +75,7 @@ void append_pad4(std::vector<uint8_t>& out) {
 
 bool send_all(int fd, const uint8_t* data, size_t size) {
 	for (size_t off = 0; off < size;) {
+		if (DesktopClock::now() >= desktop_deadline) return false;
 		ssize_t n = ::send(fd, data + off, size - off, MSG_NOSIGNAL);
 		if (n < 0 && errno == EINTR) continue;
 		if (n <= 0) return false;
@@ -80,6 +86,7 @@ bool send_all(int fd, const uint8_t* data, size_t size) {
 
 bool recv_all(int fd, uint8_t* data, size_t size) {
 	for (size_t off = 0; off < size;) {
+		if (DesktopClock::now() >= desktop_deadline) return false;
 		ssize_t n = ::recv(fd, data + off, size - off, 0);
 		if (n < 0 && errno == EINTR) continue;
 		if (n <= 0) return false;
@@ -89,9 +96,21 @@ bool recv_all(int fd, uint8_t* data, size_t size) {
 }
 
 std::string read_binary_file(const std::string& path) {
-	std::ifstream in(path, std::ios::binary);
-	if (!in) return {};
-	return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+	// Authority paths may come from another process: never block on a FIFO.
+	const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0) return {};
+	Socket holder(fd);
+	struct stat st{};
+	if (::fstat(fd, &st) < 0 || !S_ISREG(st.st_mode)) return {};
+	std::string result;
+	char buffer[4096];
+	while (result.size() <= 65536) {
+		const auto n = ::read(fd, buffer, sizeof(buffer));
+		if (n == 0) return result;
+		if (n < 0) { if (errno == EINTR) continue; return {}; }
+		result.append(buffer, static_cast<size_t>(n));
+	}
+	return {};
 }
 
 bool numeric_suffix(const char* text) {
@@ -249,9 +268,9 @@ bool read_xauthority(const SessionCandidate& session, std::string& name, std::ve
 }
 
 Socket make_x11_socket() {
-	Socket socket(::socket(AF_UNIX, SOCK_STREAM, 0));
+	Socket socket(::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0));
 	if (!socket) return socket;
-	timeval timeout{1, 0};
+	timeval timeout{0, 250000};
 	::setsockopt(socket.get(), SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
 	::setsockopt(socket.get(), SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 	return socket;
@@ -317,6 +336,7 @@ bool x11_setup(int fd, const SessionCandidate& session, uint32_t& root) {
 bool recv_reply(int fd, uint8_t reply[32], std::vector<uint8_t>* extra = nullptr) {
 	if (!recv_all(fd, reply, 32) || reply[0] != 1) return false;
 	const uint32_t units = read_le32(reply + 4);
+	if (units > 1024) return false; // Only tiny property replies are requested.
 	if (extra) {
 		extra->resize(static_cast<size_t>(units) * 4);
 		return extra->empty() || recv_all(fd, extra->data(), extra->size());
@@ -410,8 +430,10 @@ ActiveWindowGeometry query_session(const SessionCandidate& session) {
 } // namespace
 
 ActiveWindowGeometry get_active_window_geometry() {
+	desktop_deadline = DesktopClock::now() + std::chrono::seconds(2);
 	try {
 		for (const auto& session: find_sessions()) {
+			if (DesktopClock::now() >= desktop_deadline) break;
 			ActiveWindowGeometry geometry = query_session(session);
 			if (geometry.width != 0 || geometry.height != 0) return geometry;
 		}
@@ -420,10 +442,32 @@ ActiveWindowGeometry get_active_window_geometry() {
 	return {};
 }
 
+bool get_pointer_position(int32_t& x, int32_t& y) {
+	desktop_deadline = DesktopClock::now() + std::chrono::seconds(2);
+	for (const auto& session: find_sessions()) {
+		if (DesktopClock::now() >= desktop_deadline) break;
+		Socket socket = connect_x11(session.display_number);
+		uint32_t root = 0;
+		if (!socket || !x11_setup(socket.get(), session, root)) continue;
+		std::vector<uint8_t> request{38, 0}; // QueryPointer
+		append_le16(request, 2);
+		append_le32(request, root);
+		uint8_t reply[32]{};
+		if (!send_all(socket.get(), request.data(), request.size()) ||
+			!recv_reply(socket.get(), reply) || !reply[1]) continue;
+		x = static_cast<int16_t>(read_le16(reply + 16));
+		y = static_cast<int16_t>(read_le16(reply + 18));
+		return true;
+	}
+	return false;
+}
+
 #else
 
 ActiveWindowGeometry get_active_window_geometry() {
 	return {};
 }
+
+bool get_pointer_position(int32_t&, int32_t&) { return false; }
 
 #endif

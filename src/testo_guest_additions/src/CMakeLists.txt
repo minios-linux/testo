@@ -2,10 +2,11 @@ cmake_minimum_required(VERSION 3.0)
 
 add_definitions(-DTESTO_VERSION="${TESTO_VERSION}")
 
-set(SRCS MessageHandler.cpp Channel.cpp SharedFolder.cpp ActiveWindow.cpp)
+set(SRCS MessageHandler.cpp ExecuteContext.cpp Channel.cpp SharedFolder.cpp ActiveWindow.cpp
+	InputRecorder.cpp RecordingProtocol.cpp)
 
 if (UNIX AND NOT APPLE)
-	list(APPEND SRCS MainLinux.cpp)
+	list(APPEND SRCS MainLinux.cpp RecordingTransport.cpp)
 	set(CMAKE_EXE_LINKER_FLAGS "-static")
 endif()
 if (WIN32)

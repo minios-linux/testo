@@ -4,6 +4,8 @@
 #include <nlohmann/json.hpp>
 
 struct Channel {
+	virtual ~Channel() = default;
+	virtual int recording_fd() const { return -1; }
 	nlohmann::json receive();
 	void send(nlohmann::json response);
 
