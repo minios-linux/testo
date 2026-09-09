@@ -62,6 +62,20 @@ nlohmann::json GuestAdditions::get_file_info(const fs::path& path) {
 	return response.at("result");
 }
 
+nlohmann::json GuestAdditions::active_window() {
+	nlohmann::json request = {
+		{"method", "active_window"}
+	};
+	send(std::move(request));
+	auto response = recv();
+	return {
+		{"x", response.at("x")},
+		{"y", response.at("y")},
+		{"width", response.at("width")},
+		{"height", response.at("height")},
+	};
+}
+
 void GuestAdditions::copy_from_guest(const fs::path& src, const fs::path& dst) {
 	nlohmann::json request = {
 		{"method", "copy_files_out"}

@@ -1,6 +1,6 @@
 #!/bin/bash -e
 
-if [ -x "$(command -v systemctl)" ]; then
+if [ -d /run/systemd/system ] && [ -x "$(command -v systemctl)" ]; then
 	if ! systemctl daemon-reload; then
 		echo "W: 'systemctl daemon-reload' failed"
 	fi
@@ -17,5 +17,7 @@ else
 	if [ -x "$(command -v chkconfig)" ]; then
 		chkconfig testo-guest-additions on
 	fi
-	service testo-guest-additions start
+	if ! service testo-guest-additions start; then
+		echo "W: 'service testo-guest-additions start' failed"
+	fi
 fi

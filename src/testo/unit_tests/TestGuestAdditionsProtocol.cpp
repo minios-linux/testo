@@ -61,6 +61,25 @@ TEST_CASE("current GA get_file_info request shape") {
 	REQUIRE(request.at("version").is_string());
 }
 
+TEST_CASE("current GA active_window request and response shape") {
+	FakeGuestAdditions ga;
+	ga.queue_response({
+		{"success", true},
+		{"x", 10}, {"y", 20}, {"width", 640}, {"height", 480}
+	});
+
+	auto geometry = ga.active_window();
+	REQUIRE(geometry.at("x") == 10);
+	REQUIRE(geometry.at("y") == 20);
+	REQUIRE(geometry.at("width") == 640);
+	REQUIRE(geometry.at("height") == 480);
+
+	auto request = ga.sent_request();
+	REQUIRE(request.at("method") == "active_window");
+	REQUIRE(request.count("args") == 0);
+	REQUIRE(request.at("version").is_string());
+}
+
 TEST_CASE("generated exec scripts remain in the guest") {
 	FakeGuestAdditions ga;
 

@@ -31,6 +31,7 @@ The guest reads the complete four-byte JSON length prefix before decoding it, so
 | `check_avaliable` | no args | `result: {}` |
 | `get_tmp_dir` | no args | `result.path` |
 | `get_file_info` | `args.path` | `result.size` as a 64-bit-capable JSON integer |
+| `active_window` | no args | top-level `x`, `y`, `width`, `height`; all zero when no usable active window exists |
 | `copy_file` | `args[]` entries with destination `path` and `content` | `result: {}`; from 2.2.8, `content: null` is followed by raw `uint64` length + bytes |
 | `copy_files_out` | positional `args: [src, dst]` | metadata array, then one raw `uint64` length + byte stream per file from 2.2.8 |
 | `execute` | positional command in `args[0]`, optional `vars` object | zero or more `status: pending` frames, then one `status: finished` frame |
@@ -43,6 +44,8 @@ The guest reads the complete four-byte JSON length prefix before decoding it, so
 For `copy_files_out`, directory entries contain only `path`. File entries contain `src`, `path`, `content`, and on the streaming protocol `content_size`. The `dst` argument is host-side destination metadata; the guest does not write to that host path.
 
 The streaming size field is 64 bit. Values above 4 GiB are preserved in `get_file_info.size`, `copy_files_out.content_size`, and the following raw transfer length.
+
+On Linux, `active_window` discovers local X11 displays without requiring systemd/logind. It uses the X11 Unix socket plus available MIT-MAGIC-COOKIE authority files and queries `_NET_ACTIVE_WINDOW`, then translates the client window origin to root coordinates. Normal and Linux abstract X11 sockets are supported. If no authenticated display, active window, or geometry is available, the method succeeds with zeroes.
 
 ## Execute streaming
 
@@ -65,9 +68,9 @@ The local `/var/run/testo-guest-additions.sock` handler additionally exposes `se
 
 These methods are intended for `testo-guest-additions-cli`; they are not additional host actions. The CLI forwards the requested variable name unchanged for `get <var_name>`.
 
-## Deferred desktop/input methods
+## Deferred input methods
 
-`active_window` and `record` belong to the deferred desktop/input stack rather than the core Guest Additions host-action protocol. `active_window` reports the active window geometry, while `record` is a long-lived input-capture stream.
+`record` remains deferred. It is a long-lived input-capture stream for recorder-specific functionality rather than a normal request/response host action.
 
 ## Validation
 

@@ -1,6 +1,6 @@
 #!/bin/bash -e
 
-if [ -x "$(command -v systemctl)" ]; then
+if [ -d /run/systemd/system ] && [ -x "$(command -v systemctl)" ]; then
 	if ! systemctl stop testo-guest-additions; then
 		echo "W: 'systemctl stop testo-guest-additions' failed"
 	fi
@@ -8,7 +8,9 @@ if [ -x "$(command -v systemctl)" ]; then
 		echo "W: 'systemctl disable testo-guest-additions' failed"
 	fi
 else
-	service testo-guest-additions stop
+	if ! service testo-guest-additions stop; then
+		echo "W: 'service testo-guest-additions stop' failed"
+	fi
 	if [ -x "$(command -v update-rc.d)" ]; then
 		update-rc.d testo-guest-additions remove
 	fi

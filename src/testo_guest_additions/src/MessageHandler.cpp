@@ -1,5 +1,6 @@
 
 #include "MessageHandler.hpp"
+#include "ActiveWindow.hpp"
 #include <os/Process.hpp>
 #include <os/File.hpp>
 
@@ -128,6 +129,8 @@ void MessageHandler::do_handle_message(const std::string& method_name) {
 		return handle_get_tmp_dir();
 	} else if (method_name == "get_file_info") {
 		return handle_get_file_info();
+	} else if (method_name == "active_window") {
+		return handle_active_window();
 	} else if (method_name == "copy_file") {
 		return handle_copy_file();
 	} else if (method_name == "copy_files_out") {
@@ -204,6 +207,18 @@ void MessageHandler::handle_get_file_info() {
 		{"result", {
 			{"size", fs::file_size(path)}
 		}}
+	};
+	channel->send(std::move(response));
+}
+
+void MessageHandler::handle_active_window() {
+	const auto geometry = get_active_window_geometry();
+	nlohmann::json response = {
+		{"success", true},
+		{"x", geometry.x},
+		{"y", geometry.y},
+		{"width", geometry.width},
+		{"height", geometry.height},
 	};
 	channel->send(std::move(response));
 }

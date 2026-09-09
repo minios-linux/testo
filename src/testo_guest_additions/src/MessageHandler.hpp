@@ -42,6 +42,7 @@ protected:
 	void handle_check_avaliable();
 	void handle_get_tmp_dir();
 	void handle_get_file_info();
+	void handle_active_window();
 	void handle_copy_file();
 
 	nlohmann::json copy_directory_out(const fs::path& dir, const fs::path& dst);

@@ -32,6 +32,7 @@ using namespace std::chrono_literals;
 #define APP_NAME "testo-guest-additions"
 #define PID_FILE_PATH ("/var/run/" APP_NAME ".pid")
 #define LOG_FILE_PATH ("/var/log/" APP_NAME ".log")
+#define LOCAL_SOCKET_PATH ("/var/run/" APP_NAME ".sock")
 
 struct pid_file_t {
 	pid_file_t(pid_t pid) {
@@ -84,10 +85,10 @@ inline std::ostream& operator<<(std::ostream& stream, const cmdline& cmdline) {
 
 void remote_handler(HostMessageHandler& message_handler) {
 #ifdef __QEMU__
-	std::shared_ptr<Channel> channel(new QemuLinuxChannel);
 	coro::Timer timer;
 	while (true) {
 		try {
+			std::shared_ptr<Channel> channel(new QemuLinuxChannel);
 			message_handler.run(channel);
 		} catch (const std::exception& error) {
 			spdlog::error("Error inside QemuLinuxChannel loop: {}", error.what());
@@ -131,7 +132,8 @@ private:
 };
 
 void local_handler(CLIMessageHandler& message_handler) {
-	coro::Acceptor<asio::local::stream_protocol> acceptor("/var/run/testo-guest-additions.sock");
+	unlink(LOCAL_SOCKET_PATH);
+	coro::Acceptor<asio::local::stream_protocol> acceptor(LOCAL_SOCKET_PATH);
 	while (true) {
 		coro::StreamSocket<asio::local::stream_protocol> socket = acceptor.accept();
 		try {
@@ -176,14 +178,22 @@ void start(bool foreground) {
 	if (!foreground && daemon(1, 0) < 0) {
 		throw std::system_error(errno, std::system_category());
 	}
+	pid_file_t pid_file(getpid());
 	spdlog::info("Starting ...");
 	app_main();
 	spdlog::info("Stopped");
 }
 
+bool pid_is_running_app(pid_t pid) {
+	if (!pid || kill(pid, 0) < 0) return false;
+	cmdline cmd(pid);
+	return !cmd.empty() && cmd.front().find(APP_NAME) != std::string::npos;
+}
+
 void stop() {
 	auto pid = get_pid();
-	if (!pid) {
+	if (!pid_is_running_app(pid)) {
+		unlink(PID_FILE_PATH);
 		return;
 	}
 	if (kill(pid, SIGTERM) < 0) {
@@ -192,28 +202,7 @@ void stop() {
 }
 
 bool is_running() {
-	auto pid = get_pid();
-
-	if (!pid) {
-		return false;
-	}
-
-	if (kill(pid, 0) < 0) {
-		return false;
-	}
-	else {
-		cmdline cmd(pid);
-		try {
-			if (cmd.at(0).find(APP_NAME) != std::string::npos) {
-				return true;
-			} else {
-				return false;
-			}
-		}
-		catch (const std::out_of_range& error) {
-			return false;
-		}
-	}
+	return pid_is_running_app(get_pid());
 }
 
 enum class mode {
