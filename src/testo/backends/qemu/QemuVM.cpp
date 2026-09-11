@@ -1,5 +1,6 @@
 
 #include "QemuVM.hpp"
+#include "../../KeyboardScancodes.hpp"
 #include "QemuFlashDrive.hpp"
 #include "QemuGuestAdditions.hpp"
 #include "QemuEnvironment.hpp"
@@ -273,111 +274,7 @@ std::string get_scsi_disk_target(int index) {
 	return std::string("sd") + last_letter;
 }
 
-const std::unordered_map<KeyboardButton, uint16_t> scancodes = {
-	{KeyboardButton::ESC, 1},
-	{KeyboardButton::ONE, 2},
-	{KeyboardButton::TWO, 3},
-	{KeyboardButton::THREE, 4},
-	{KeyboardButton::FOUR, 5},
-	{KeyboardButton::FIVE, 6},
-	{KeyboardButton::SIX, 7},
-	{KeyboardButton::SEVEN, 8},
-	{KeyboardButton::EIGHT, 9},
-	{KeyboardButton::NINE, 10},
-	{KeyboardButton::ZERO, 11},
-	{KeyboardButton::MINUS, 12},
-	{KeyboardButton::EQUALSIGN, 13},
-	{KeyboardButton::BACKSPACE, 14},
-	{KeyboardButton::TAB, 15},
-	{KeyboardButton::Q, 16},
-	{KeyboardButton::W, 17},
-	{KeyboardButton::E, 18},
-	{KeyboardButton::R, 19},
-	{KeyboardButton::T, 20},
-	{KeyboardButton::Y, 21},
-	{KeyboardButton::U, 22},
-	{KeyboardButton::I, 23},
-	{KeyboardButton::O, 24},
-	{KeyboardButton::P, 25},
-	{KeyboardButton::LEFTBRACE, 26},
-	{KeyboardButton::RIGHTBRACE, 27},
-	{KeyboardButton::ENTER, 28},
-	{KeyboardButton::LEFTCTRL, 29},
-	{KeyboardButton::A, 30},
-	{KeyboardButton::S, 31},
-	{KeyboardButton::D, 32},
-	{KeyboardButton::F, 33},
-	{KeyboardButton::G, 34},
-	{KeyboardButton::H, 35},
-	{KeyboardButton::J, 36},
-	{KeyboardButton::K, 37},
-	{KeyboardButton::L, 38},
-	{KeyboardButton::SEMICOLON, 39},
-	{KeyboardButton::APOSTROPHE, 40},
-	{KeyboardButton::GRAVE, 41},
-	{KeyboardButton::LEFTSHIFT, 42},
-	{KeyboardButton::BACKSLASH, 43},
-	{KeyboardButton::Z, 44},
-	{KeyboardButton::X, 45},
-	{KeyboardButton::C, 46},
-	{KeyboardButton::V, 47},
-	{KeyboardButton::B, 48},
-	{KeyboardButton::N, 49},
-	{KeyboardButton::M, 50},
-	{KeyboardButton::COMMA, 51},
-	{KeyboardButton::DOT, 52},
-	{KeyboardButton::SLASH, 53},
-	{KeyboardButton::RIGHTSHIFT, 54},
-	{KeyboardButton::LEFTALT, 56},
-	{KeyboardButton::SPACE, 57},
-	{KeyboardButton::CAPSLOCK, 58},
-	{KeyboardButton::F1, 59},
-	{KeyboardButton::F2, 60},
-	{KeyboardButton::F3, 61},
-	{KeyboardButton::F4, 62},
-	{KeyboardButton::F5, 63},
-	{KeyboardButton::F6, 64},
-	{KeyboardButton::F7, 65},
-	{KeyboardButton::F8, 66},
-	{KeyboardButton::F9, 67},
-	{KeyboardButton::F10, 68},
-	{KeyboardButton::F11, 87},
-	{KeyboardButton::F12, 88},
-	{KeyboardButton::NUMLOCK, 69},
-	{KeyboardButton::KP_0, 82},
-	{KeyboardButton::KP_1, 79},
-	{KeyboardButton::KP_2, 80},
-	{KeyboardButton::KP_3, 81},
-	{KeyboardButton::KP_4, 75},
-	{KeyboardButton::KP_5, 76},
-	{KeyboardButton::KP_6, 77},
-	{KeyboardButton::KP_7, 71},
-	{KeyboardButton::KP_8, 72},
-	{KeyboardButton::KP_9, 73},
-	{KeyboardButton::KP_PLUS, 78},
-	{KeyboardButton::KP_MINUS, 74},
-	{KeyboardButton::KP_SLASH, 98},
-	{KeyboardButton::KP_ASTERISK, 55},
-	{KeyboardButton::KP_ENTER, 96},
-	{KeyboardButton::KP_DOT, 83},
-	{KeyboardButton::SCROLLLOCK, 70},
-	{KeyboardButton::RIGHTCTRL, 97},
-	{KeyboardButton::RIGHTALT, 100},
-	{KeyboardButton::HOME, 102},
-	{KeyboardButton::UP, 103},
-	{KeyboardButton::PAGEUP, 104},
-	{KeyboardButton::LEFT, 105},
-	{KeyboardButton::RIGHT, 106},
-	{KeyboardButton::END, 107},
-	{KeyboardButton::DOWN, 108},
-	{KeyboardButton::PAGEDOWN, 109},
-	{KeyboardButton::INSERT, 110},
-	{KeyboardButton::DELETE, 111},
-	{KeyboardButton::LEFTMETA, 125},
-	{KeyboardButton::RIGHTMETA, 126},
-	{KeyboardButton::SCROLLUP, 177},
-	{KeyboardButton::SCROLLDOWN, 178},
-};
+
 
 static std::string compose_vcpus_xml(const nlohmann::json& config) {
 	const auto cpus = config.at("cpus").get<uint32_t>();
@@ -727,7 +624,7 @@ std::string QemuVM::compose_config() const {
 std::string QemuVM::compose_config() const {
 	try {
 		std::string string_config = fmt::format(R"(
-			<domain type='kvm'>
+			<domain type='kvm' xmlns:qemu='http://libvirt.org/schemas/domain/qemu/1.0'>
 				<name>{}</name>
 				<memory unit='MiB'>{}</memory>
 				<currentMemory unit='MiB'>{}</currentMemory>
@@ -939,7 +836,17 @@ std::string QemuVM::compose_config() const {
 			</channel>)";
 		}
 
-		string_config += "\n </devices> \n </domain>";
+		string_config += "\n </devices>";
+		if (config.value("multitouch", false)) {
+			// Stock libvirt has no multitouch input XML type. Reserve a high PCI slot
+			// for QEMU's native virtio multitouch device instead of emitting invalid XML.
+			string_config += R"(
+	<qemu:commandline>
+		<qemu:arg value='-device'/>
+		<qemu:arg value='virtio-multitouch-pci,id=testo-multitouch,bus=pci.0,addr=0x1e'/>
+	</qemu:commandline>)";
+		}
+		string_config += "\n </domain>";
 
 		return string_config;
 	} catch (const std::exception& error) {
@@ -1159,7 +1066,7 @@ void QemuVM::hold(KeyboardButton button) {
 	try {
 		auto domain = qemu_connect.domain_lookup_by_name(id());
 
-		uint32_t scancode = virKeyCodeTable_rfb.at(scancodes.at(button));
+		uint32_t scancode = virKeyCodeTable_rfb.at(linux_keyboard_scancodes.at(button));
 
 		std::string json_command = fmt::format(R"(
 			{{
@@ -1197,7 +1104,7 @@ void QemuVM::release(KeyboardButton button) {
 	try {
 		auto domain = qemu_connect.domain_lookup_by_name(id());
 
-		uint32_t scancode = virKeyCodeTable_rfb.at(scancodes.at(button));
+		uint32_t scancode = virKeyCodeTable_rfb.at(linux_keyboard_scancodes.at(button));
 
 		std::string json_command = fmt::format(R"(
 			{{
@@ -1384,6 +1291,105 @@ void QemuVM::mouse_release(MouseButton button) {
 	catch (const std::exception& error) {
 		std::throw_with_nested(std::runtime_error("Mouse release button error"));
 	}
+}
+
+void QemuVM::send_touch_events(const nlohmann::json& events) {
+	auto domain = qemu_connect.domain_lookup_by_name(id());
+	nlohmann::json command = {{"execute", "input-send-event"}, {"arguments", {{"events", events}}}};
+	auto result = domain.monitor_command(command.dump());
+	if (result.count("error")) throw std::runtime_error(result.at("error").at("desc").get<std::string>());
+}
+
+void QemuVM::touch_down(uint32_t slot, int32_t tracking_id, uint32_t x, uint32_t y) {
+	try {
+		if (!config.value("multitouch", false)) throw std::runtime_error("Multitouch input is not enabled for this virtual machine");
+		if (active_touches.count(slot)) throw std::runtime_error("Touch slot is already active");
+		auto screen = screenshot();
+		if (!screen.data || screen.w <= 0 || screen.h <= 0 || x >= static_cast<uint32_t>(screen.w) || y >= static_cast<uint32_t>(screen.h))
+			throw std::runtime_error("Touch coordinates are outside the current screen");
+		auto scale = [](uint32_t value, uint32_t extent) {
+			return std::min<int32_t>(32767, static_cast<int32_t>(double(32768) / double(extent) * double(value)));
+		};
+		TouchState state{tracking_id, scale(x, screen.w), scale(y, screen.h), static_cast<uint32_t>(screen.w), static_cast<uint32_t>(screen.h)};
+		nlohmann::json events = nlohmann::json::array({
+			{{"type","btn"},{"data",{{"button","touch"},{"down",true}}}},
+			{{"type","mtt"},{"data",{{"type","begin"},{"slot",slot},{"tracking-id",tracking_id},{"axis","x"},{"value",state.x}}}},
+			{{"type","mtt"},{"data",{{"type","begin"},{"slot",slot},{"tracking-id",tracking_id},{"axis","y"},{"value",state.y}}}},
+			{{"type","mtt"},{"data",{{"type","data"},{"slot",slot},{"tracking-id",tracking_id},{"axis","x"},{"value",state.x}}}},
+			{{"type","mtt"},{"data",{{"type","data"},{"slot",slot},{"tracking-id",tracking_id},{"axis","y"},{"value",state.y}}}},
+			{{"type","mtt"},{"data",{{"type","update"},{"slot",slot},{"tracking-id",tracking_id},{"axis","x"},{"value",state.x}}}}
+		});
+		send_touch_events(events);
+		active_touches.emplace(slot, state);
+	} catch (...) { std::throw_with_nested(std::runtime_error("Touch down error")); }
+}
+
+void QemuVM::touch_move(uint32_t slot, uint32_t x, uint32_t y) {
+	try {
+		auto it = active_touches.find(slot);
+		if (it == active_touches.end()) throw std::runtime_error("Touch slot is not active");
+		auto& state = it->second;
+		if (x >= state.width || y >= state.height) throw std::runtime_error("Touch coordinates are outside the current screen");
+		auto scale = [](uint32_t value, uint32_t extent) {
+			return std::min<int32_t>(32767, static_cast<int32_t>(double(32768) / double(extent) * double(value)));
+		};
+		const int32_t sx = scale(x, state.width), sy = scale(y, state.height);
+		nlohmann::json events = nlohmann::json::array({
+			{{"type","mtt"},{"data",{{"type","data"},{"slot",slot},{"tracking-id",state.tracking_id},{"axis","x"},{"value",sx}}}},
+			{{"type","mtt"},{"data",{{"type","data"},{"slot",slot},{"tracking-id",state.tracking_id},{"axis","y"},{"value",sy}}}},
+			{{"type","mtt"},{"data",{{"type","update"},{"slot",slot},{"tracking-id",state.tracking_id},{"axis","x"},{"value",sx}}}}
+		});
+		send_touch_events(events); state.x = sx; state.y = sy;
+	} catch (...) { std::throw_with_nested(std::runtime_error("Touch move error")); }
+}
+
+void QemuVM::touch_up(uint32_t slot) {
+	try {
+		auto it = active_touches.find(slot);
+		if (it == active_touches.end()) throw std::runtime_error("Touch slot is not active");
+		const auto state = it->second;
+		nlohmann::json events = nlohmann::json::array({
+			{{"type","mtt"},{"data",{{"type","end"},{"slot",slot},{"tracking-id",state.tracking_id},{"axis","x"},{"value",state.x}}}},
+			{{"type","mtt"},{"data",{{"type","end"},{"slot",slot},{"tracking-id",state.tracking_id},{"axis","y"},{"value",state.y}}}},
+			{{"type","mtt"},{"data",{{"type","data"},{"slot",slot},{"tracking-id",-1},{"axis","x"},{"value",state.x}}}},
+			{{"type","mtt"},{"data",{{"type","data"},{"slot",slot},{"tracking-id",-1},{"axis","y"},{"value",state.y}}}},
+			{{"type","mtt"},{"data",{{"type","update"},{"slot",slot},{"tracking-id",-1},{"axis","x"},{"value",state.x}}}}
+		});
+		send_touch_events(events); active_touches.erase(it);
+	} catch (...) { std::throw_with_nested(std::runtime_error("Touch up error")); }
+}
+
+void QemuVM::set_battery(int32_t charge) {
+	try {
+		if (charge < 0 || charge > 100) throw std::runtime_error("Battery charge must be between 0 and 100");
+		auto domain = qemu_connect.domain_lookup_by_name(id());
+		nlohmann::json state = {{"present",true},{"charging",current_charging},{"discharging",!current_charging},{"rate",500},{"charge-percent",charge}};
+		nlohmann::json command = {{"execute","battery-set-state"},{"arguments",{{"state",state}}}};
+		auto result = domain.monitor_command(command.dump());
+		if (result.count("error")) throw std::runtime_error(result.at("error").at("desc").get<std::string>());
+		current_battery = charge; config["battery"] = charge;
+	} catch (...) { std::throw_with_nested(std::runtime_error("Battery state update error")); }
+}
+
+void QemuVM::set_charging(bool enabled) {
+	try {
+		auto domain = qemu_connect.domain_lookup_by_name(id());
+		nlohmann::json command = {{"execute","ac-adapter-set-state"},{"arguments",{{"connected",enabled}}}};
+		auto result = domain.monitor_command(command.dump());
+		if (result.count("error")) throw std::runtime_error(result.at("error").at("desc").get<std::string>());
+		current_charging = enabled; config["charging"] = enabled ? "on" : "off";
+		if (current_battery >= 0) set_battery(current_battery);
+	} catch (...) { std::throw_with_nested(std::runtime_error("Charging command error")); }
+}
+
+void QemuVM::set_lid(bool open) {
+	try {
+		auto domain = qemu_connect.domain_lookup_by_name(id());
+		nlohmann::json command = {{"execute","lid-button-set-state"},{"arguments",{{"open",open}}}};
+		auto result = domain.monitor_command(command.dump());
+		if (result.count("error")) throw std::runtime_error(result.at("error").at("desc").get<std::string>());
+		config["lid"] = open ? "open" : "close";
+	} catch (...) { std::throw_with_nested(std::runtime_error("Lid open/close error")); }
 }
 
 bool QemuVM::is_nic_plugged(const std::string& nic) const {
@@ -1791,9 +1797,9 @@ void QemuVM::plug_hostdev_usb(const std::string& addr) {
 			  </hostdev>
 			)", parsed_addr.first, parsed_addr.second);
 
-		//we just need to create new device
-		//TODO: check if CURRENT is enough
-		std::vector<virDomainDeviceModifyFlags> flags = {VIR_DOMAIN_DEVICE_MODIFY_CONFIG, VIR_DOMAIN_DEVICE_MODIFY_CURRENT};
+		// Match the reference behavior: persistent config while stopped,
+		// plus the live domain when it is running.
+		std::vector<virDomainDeviceModifyFlags> flags = {VIR_DOMAIN_DEVICE_MODIFY_CONFIG};
 
 		if (domain.is_active()) {
 			flags.push_back(VIR_DOMAIN_DEVICE_MODIFY_LIVE);
@@ -1814,8 +1820,7 @@ void QemuVM::unplug_hostdev_usb(const std::string& addr) {
 		auto config = domain.dump_xml();
 		auto devices = config.first_child().child("devices");
 
-		//TODO: check if CURRENT is enough
-		std::vector<virDomainDeviceModifyFlags> flags = {VIR_DOMAIN_DEVICE_MODIFY_CURRENT, VIR_DOMAIN_DEVICE_MODIFY_CONFIG};
+		std::vector<virDomainDeviceModifyFlags> flags = {VIR_DOMAIN_DEVICE_MODIFY_CONFIG};
 
 		if (domain.is_active()) {
 			flags.push_back(VIR_DOMAIN_DEVICE_MODIFY_LIVE);
@@ -2108,6 +2113,10 @@ void QemuVM::start() {
 	try {
 		auto domain = qemu_connect.domain_lookup_by_name(id());
 		domain.start();
+		current_battery = -1; current_charging = false;
+		if (config.count("lid")) set_lid(config.at("lid") == "open");
+		if (config.count("battery")) set_battery(config.at("battery").get<int32_t>());
+		if (config.count("charging")) set_charging(config.at("charging") == "on");
 	} catch (const std::exception& error) {
 		std::string message = "Starting vm";
 		if (user_mode && std::string(error.what()).find("access denied by acl file") != std::string::npos) {

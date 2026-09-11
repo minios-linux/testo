@@ -33,7 +33,7 @@ protected:
 	void copy_dir_to_guest(const fs::path& src, const fs::path& dst);
 
 	void send(nlohmann::json command);
-	nlohmann::json recv();
+	nlohmann::json recv(uint32_t max_bytes = UINT32_MAX);
 
 	VersionNumber ver;
 

@@ -55,6 +55,7 @@ test my_test {
 - `TESTO_CHECK_DEFAULT_TIMEOUT` - default timeout in `check` conditions.
 - `TESTO_CHECK_DEFAULT_INTERVAL` - default time interval between screen checks in `check` conditions.
 - `TESTO_MOUSE_MOVE_CLICK_DEFAULT_TIMEOUT` - default timeout for `mouse` actions (if a timeout is applicable).
+- `TESTO_TOUCH_TARGET_DEFAULT_TIMEOUT` - default timeout for selectable `touch tap` and `touch swipe` targets.
 - `TESTO_MOUSEWHEEL_DEFAULT_TIMEOUT` - default timeout when a `mouse wheel-up` or `mouse wheel-down` action has a target.
 - `TESTO_MOUSEWHEEL_DEFAULT_INTERVAL` - default interval between target checks during mouse-wheel scrolling.
 - `TESTO_MOUSEWHEEL_DEFAULT_SCROLL` - default number of wheel ticks sent per scrolling step.

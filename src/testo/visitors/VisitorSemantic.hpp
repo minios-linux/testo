@@ -45,12 +45,14 @@ struct VisitorSemantic {
 	void visit_select_js(const IR::SelectJS& js);
 	void visit_select_img(const IR::SelectImg& img);
 	void visit_select_imgtag(const IR::SelectImgTag& imgtag);
+	void visit_select_ui(const IR::SelectUI& ui);
 	void visit_mouse_move_selectable(const IR::MouseSelectable& mouse_selectable);
 	void visit_mouse_move_click(const IR::MouseMoveClick& mouse_move_click);
 	void visit_mouse_hold(const IR::MouseHold& mouse_hold);
 	void visit_mouse_release(const IR::MouseRelease& mouse_release);
 	void visit_mouse_wheel(const IR::MouseWheel& mouse_wheel);
 	void visit_mouse(const IR::Mouse& mouse);
+	void visit_touch(const IR::Touch& touch);
 	void visit_abort(const IR::Abort& abort);
 	void visit_bug(const IR::Bug& bug);
 	void visit_print(const IR::Print& print);
@@ -72,6 +74,9 @@ struct VisitorSemantic {
 	void visit_plug_hostdev(const IR::PlugHostDev& plug_hostdev);
 	void visit_ram(const IR::Ram& ram);
 	void visit_cpu(const IR::Cpu& cpu);
+	void visit_battery(const IR::Battery& battery);
+	void visit_charging(const IR::Charging& charging);
+	void visit_lid(const IR::Lid& lid);
 	void visit_start(const IR::Start& start);
 	void visit_stop(const IR::Stop& stop);
 	void visit_shutdown(const IR::Shutdown& shutdown);

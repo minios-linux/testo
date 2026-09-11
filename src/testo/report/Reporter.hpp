@@ -64,6 +64,9 @@ struct Reporter {
 	//vm actions
 	void ram(std::shared_ptr<IR::Machine> vmc, const IR::Ram& action);
 	void cpu(std::shared_ptr<IR::Machine> vmc, const IR::Cpu& action);
+	void battery(std::shared_ptr<IR::Machine> vmc, const IR::Battery& action);
+	void charging(std::shared_ptr<IR::Machine> vmc, const IR::Charging& action);
+	void lid(std::shared_ptr<IR::Machine> vmc, const IR::Lid& action);
 	void start(std::shared_ptr<IR::Machine> vmc);
 	void stop(std::shared_ptr<IR::Machine> vmc);
 	void shutdown(std::shared_ptr<IR::Machine> vmc, const IR::Shutdown& action);
@@ -88,6 +91,7 @@ struct Reporter {
 	void mouse_hold(std::shared_ptr<IR::Machine> vmc, const IR::MouseHold& action);
 	void mouse_release(std::shared_ptr<IR::Machine> vmc);
 	void mouse_wheel(std::shared_ptr<IR::Machine> vmc, const IR::MouseWheel& action);
+	void touch(std::shared_ptr<IR::Machine> vmc, const IR::Touch& action);
 
 	//negotiator
 	void exec_command_output(const std::string& text);

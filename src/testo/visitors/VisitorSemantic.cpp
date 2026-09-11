@@ -280,12 +280,20 @@ void VisitorSemantic::visit_action_vm(std::shared_ptr<AST::Action> action) {
 		visit_action_block(p);
 	} else if (auto p = std::dynamic_pointer_cast<AST::Mouse>(action)) {
 		visit_mouse({p, stack});
+	} else if (auto p = std::dynamic_pointer_cast<AST::Touch>(action)) {
+		visit_touch({p, stack, nullptr});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Plug>(action)) {
 		visit_plug({p, stack});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Ram>(action)) {
 		visit_ram({p, stack});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Cpu>(action)) {
 		visit_cpu({p, stack});
+	} else if (auto p = std::dynamic_pointer_cast<AST::Battery>(action)) {
+		visit_battery({p, stack});
+	} else if (auto p = std::dynamic_pointer_cast<AST::Charging>(action)) {
+		visit_charging({p, stack});
+	} else if (auto p = std::dynamic_pointer_cast<AST::Lid>(action)) {
+		visit_lid({p, stack});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Start>(action)) {
 		visit_start({p, stack});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Stop>(action)) {
@@ -586,6 +594,14 @@ void VisitorSemantic::visit_select_imgtag(const IR::SelectImgTag& select) {
 	current_test->cksum_input << "imgtag \"" << tag << "\" " << IR::program->needles.signature(tag);
 }
 
+void VisitorSemantic::visit_select_ui(const IR::SelectUI& ui) {
+	auto type = ui.type();
+	if (type.empty()) throw ExceptionWithPos(ui.ast_node->begin(), "Error: empty UI type");
+	if (std::find(type.begin(), type.end(), '\n') != type.end())
+		throw ExceptionWithPos(ui.ast_node->begin(), "Error: multiline UI types are not supported");
+	current_test->cksum_input << "ui \"" << type << "\"";
+}
+
 void VisitorSemantic::visit_select_text(const IR::SelectText& text) {
 	auto txt = text.text();
 	if (!txt.length()) {
@@ -612,6 +628,9 @@ void VisitorSemantic::visit_mouse_move_selectable(const IR::MouseSelectable& mou
 		visit_mouse_additional_specifiers(mouse_selectable.ast_node->mouse_additional_specifiers);
 	} else if (auto p = std::dynamic_pointer_cast<AST::SelectImgTag>(mouse_selectable.ast_node->basic_select_expr)) {
 		visit_select_imgtag({p, stack, nullptr});
+		visit_mouse_additional_specifiers(mouse_selectable.ast_node->mouse_additional_specifiers);
+	} else if (auto p = std::dynamic_pointer_cast<AST::SelectUI>(mouse_selectable.ast_node->basic_select_expr)) {
+		visit_select_ui({p, stack, nullptr});
 		visit_mouse_additional_specifiers(mouse_selectable.ast_node->mouse_additional_specifiers);
 	}
 }
@@ -649,6 +668,28 @@ void VisitorSemantic::visit_mouse(const IR::Mouse& mouse) {
 		visit_mouse_wheel({p, stack, nullptr});
 	}
 
+	current_test->cksum_input << std::endl;
+}
+
+void VisitorSemantic::visit_touch(const IR::Touch& touch) {
+	const auto event = touch.event_type();
+	current_test->cksum_input << "touch " << event;
+	if (touch.has_id()) {
+		if (touch.id() < 0) throw ExceptionWithPos(touch.ast_node->id->begin(), "Error: touch id must be non-negative");
+		current_test->cksum_input << " id " << touch.id();
+	}
+	if (touch.has_coordinates()) {
+		auto point = touch.coordinates();
+		const auto x = std::stoll(point.x());
+		const auto y = std::stoll(point.y());
+		if (x < 0 || y < 0) throw ExceptionWithPos(point.ast_node->begin(), "Error: touch coordinates must be non-negative");
+		current_test->cksum_input << " " << x << " " << y;
+	} else if (touch.has_selectable()) {
+		current_test->cksum_input << " ";
+		visit_mouse_move_selectable(touch.selectable());
+		current_test->cksum_input << " timeout " << touch.timeout().value().count();
+	}
+	if (!touch.direction().empty()) current_test->cksum_input << " " << touch.direction();
 	current_test->cksum_input << std::endl;
 }
 
@@ -749,6 +790,25 @@ void VisitorSemantic::visit_cpu(const IR::Cpu& cpu) {
 	current_test->cksum_input << (cpu.is_add() ? "cpu add " : "cpu remove ") << cpu.number() << std::endl;
 }
 
+void VisitorSemantic::visit_battery(const IR::Battery& battery) {
+	auto vmc = std::dynamic_pointer_cast<IR::Machine>(current_controller);
+	if (!vmc || !vmc->config.count("battery")) throw ExceptionWithPos(battery.ast_node->begin(), "Error: \"battery\" action requires \"battery\" attribute in machine config");
+	if (battery.charge() < 0 || battery.charge() > 100) throw ExceptionWithPos(battery.ast_node->begin(), "Error: battery charge must be between 0 and 100");
+	current_test->cksum_input << "battery " << battery.charge() << std::endl;
+}
+
+void VisitorSemantic::visit_charging(const IR::Charging& charging) {
+	auto vmc = std::dynamic_pointer_cast<IR::Machine>(current_controller);
+	if (!vmc || !vmc->config.count("charging")) throw ExceptionWithPos(charging.ast_node->begin(), "Error: \"charging\" action requires \"charging\" attribute in machine config");
+	current_test->cksum_input << "charging " << (charging.enabled() ? "on" : "off") << std::endl;
+}
+
+void VisitorSemantic::visit_lid(const IR::Lid& lid) {
+	auto vmc = std::dynamic_pointer_cast<IR::Machine>(current_controller);
+	if (!vmc || !vmc->config.count("lid")) throw ExceptionWithPos(lid.ast_node->begin(), "Error: \"lid\" action requires \"lid\" attribute in machine config");
+	current_test->cksum_input << "lid " << (lid.open() ? "open" : "close") << std::endl;
+}
+
 void VisitorSemantic::visit_start(const IR::Start& start) {
 	current_test->cksum_input << "start" << std::endl;
 }
@@ -837,6 +897,8 @@ void VisitorSemantic::visit_detect_expr(std::shared_ptr<AST::SelectExpr> select_
 		visit_select_img({p, stack, nullptr});
 	} else if (auto p = std::dynamic_pointer_cast<AST::SelectImgTag>(select_expr)) {
 		visit_select_imgtag({p, stack, nullptr});
+	} else if (auto p = std::dynamic_pointer_cast<AST::SelectUI>(select_expr)) {
+		visit_select_ui({p, stack, nullptr});
 	} else if (auto p = std::dynamic_pointer_cast<AST::SelectParentedExpr>(select_expr)) {
 		visit_detect_parented(p);
 	} else if (auto p = std::dynamic_pointer_cast<AST::SelectBinOp>(select_expr)) {

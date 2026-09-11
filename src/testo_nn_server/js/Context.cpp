@@ -242,6 +242,7 @@ void Context::register_global_functions() {
 	register_global_function("print", 1, Func<print>);
 	register_global_function("find_text", 1, Func<find_text>);
 	register_global_function("find_img", 1, Func<find_img>);
+	register_global_function("find_ui", 1, Func<find_ui>);
 }
 
 void Context::register_classes() {

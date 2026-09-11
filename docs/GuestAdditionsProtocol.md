@@ -100,6 +100,14 @@ A timeout after part of an acknowledgement has been consumed, an invalid frame l
 
 The backend requires guest access to evdev and, for pointer recording, `/dev/uinput` (or `/dev/input/uinput`) and a usable local X11 session. It does not require libsystemd, Xlib or libudev as runtime libraries. The guest binaries remain static, and both SysV and systemd startup remain available. Native Wayland window discovery, touch/multitouch, and non-QEMU guest recording are not implemented.
 
+### X11 response handling
+
+X11 socket transfers use non-blocking reads/writes under a shared two-second
+request deadline. A short socket receive timeout or temporary backpressure is
+not treated as a missing display. The last verified display/authority paths are
+tried before another process scan; cookies are reread, not cached. A failed cached
+session falls back to discovery. Headless geometry still degrades to zero.
+
 ### Execution-variable synchronization
 
 The host worker and local CLI share an execution context guarded by scoped mutex locks. An explicit begin/finish/cancel state makes variables available only during an `exec` action; no mutex ownership crosses worker threads. Initial values are validated before publication, and exceptions close the context. The wire representation and sticky `global` marker behavior are unchanged.

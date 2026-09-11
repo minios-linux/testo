@@ -11,6 +11,7 @@
 #include "../Utils.hpp"
 #include <fmt/format.h>
 #include <regex>
+#include <algorithm>
 #include <ctime>
 #include <iomanip>
 #include <sstream>
@@ -161,12 +162,20 @@ void VisitorInterpreterActionMachine::visit_action(std::shared_ptr<AST::Action> 
 		visit_release({p, stack});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Mouse>(action)) {
 		visit_mouse({p, stack});
+	} else if (auto p = std::dynamic_pointer_cast<AST::Touch>(action)) {
+		visit_touch({p, stack, vmc->get_vars()});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Plug>(action)) {
 		visit_plug({p, stack});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Ram>(action)) {
 		visit_ram({p, stack});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Cpu>(action)) {
 		visit_cpu({p, stack});
+	} else if (auto p = std::dynamic_pointer_cast<AST::Battery>(action)) {
+		visit_battery({p, stack});
+	} else if (auto p = std::dynamic_pointer_cast<AST::Charging>(action)) {
+		visit_charging({p, stack});
+	} else if (auto p = std::dynamic_pointer_cast<AST::Lid>(action)) {
+		visit_lid({p, stack});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Start>(action)) {
 		visit_start({p, stack});
 	} else if (auto p = std::dynamic_pointer_cast<AST::Stop>(action)) {
@@ -584,6 +593,11 @@ std::string VisitorInterpreterActionMachine::build_select_text_script(const IR::
 	return result;
 }
 
+std::string VisitorInterpreterActionMachine::build_select_ui_script(const IR::SelectUI& ui) {
+	const auto encoded = nlohmann::json(ui.type()).dump();
+	return "return find_ui(" + encoded + ")";
+}
+
 std::string VisitorInterpreterActionMachine::build_select_img_script(const IR::SelectImg& select) {
 	select.img().validate();
 	const double threshold = std::stod(IR::program->resolve_top_level_param("TESTO_IMAGE_THRESHOLD"));
@@ -694,6 +708,8 @@ bool VisitorInterpreterActionMachine::VisitorInterpreterActionMachine::visit_det
 		script = build_select_img_script({p, stack, vmc->get_vars()});
 	} else if (auto p = std::dynamic_pointer_cast<AST::SelectImgTag>(select_expr)) {
 		script = build_select_imgtag_script({p, stack, vmc->get_vars()});
+	} else if (auto p = std::dynamic_pointer_cast<AST::SelectUI>(select_expr)) {
+		script = build_select_ui_script({p, stack, vmc->get_vars()});
 	} else if (auto p = std::dynamic_pointer_cast<AST::SelectParentedExpr>(select_expr)) {
 		return visit_detect_expr(p->select_expr, screenshot);
 	} else if (auto p = std::dynamic_pointer_cast<AST::SelectBinOp>(select_expr)) {
@@ -806,6 +822,9 @@ void VisitorInterpreterActionMachine::visit_mouse_move_selectable(const IR::Mous
 				script += visit_mouse_additional_specifiers(mouse_selectable.ast_node->mouse_additional_specifiers);
 			} else if (auto p = std::dynamic_pointer_cast<AST::SelectImgTag>(mouse_selectable.ast_node->basic_select_expr)) {
 				script = build_select_imgtag_mouse_script({p, stack, vmc->get_vars()}, mouse_selectable.ast_node->mouse_additional_specifiers);
+			} else if (auto p = std::dynamic_pointer_cast<AST::SelectUI>(mouse_selectable.ast_node->basic_select_expr)) {
+				script = build_select_ui_script({p, stack, vmc->get_vars()});
+				script += visit_mouse_additional_specifiers(mouse_selectable.ast_node->mouse_additional_specifiers);
 			}
 
 			auto js_result = eval_js(script, screenshot);
@@ -844,6 +863,88 @@ void VisitorInterpreterActionMachine::visit_mouse_move_selectable(const IR::Mous
 		reporter.timeout(vmc, vmc->get_last_screenshot());
 		throw std::runtime_error("Timeout");
 	}
+}
+
+VisitorInterpreterActionMachine::Point VisitorInterpreterActionMachine::resolve_touch_target(const IR::Touch& touch) {
+	if (touch.has_coordinates()) {
+		auto coordinates = touch.coordinates();
+		const auto x = std::stoll(coordinates.x());
+		const auto y = std::stoll(coordinates.y());
+		if (x < 0 || y < 0 || x > INT32_MAX || y > INT32_MAX) throw std::runtime_error("Touch coordinates are outside the supported range");
+		return {static_cast<int32_t>(x), static_cast<int32_t>(y)};
+	}
+	if (!touch.has_selectable()) throw std::runtime_error("Touch target is not specified");
+	auto selectable = touch.selectable();
+	Point point{};
+	bool found = screenshot_loop([&](const stb::Image<stb::RGB>& screenshot) {
+		try {
+			std::string script;
+			if (auto p = std::dynamic_pointer_cast<AST::SelectJS>(selectable.ast_node->basic_select_expr)) {
+				script = IR::SelectJS(p, stack, vmc->get_vars()).script();
+			} else if (auto p = std::dynamic_pointer_cast<AST::SelectText>(selectable.ast_node->basic_select_expr)) {
+				script = build_select_text_script({p, stack, vmc->get_vars()});
+				script += visit_mouse_additional_specifiers(selectable.ast_node->mouse_additional_specifiers);
+			} else if (auto p = std::dynamic_pointer_cast<AST::SelectImg>(selectable.ast_node->basic_select_expr)) {
+				script = build_select_img_script({p, stack, vmc->get_vars()});
+				script += visit_mouse_additional_specifiers(selectable.ast_node->mouse_additional_specifiers);
+			} else if (auto p = std::dynamic_pointer_cast<AST::SelectImgTag>(selectable.ast_node->basic_select_expr)) {
+				script = build_select_imgtag_mouse_script({p, stack, vmc->get_vars()}, selectable.ast_node->mouse_additional_specifiers);
+			}
+			auto result = eval_js(script, screenshot);
+			if (!result.is_object() || result.is_array() || !result.count("x") || !result.count("y"))
+				throw std::runtime_error("Touch target detector did not return x/y coordinates");
+			point.x = result.at("x").get<int32_t>();
+			point.y = result.at("y").get<int32_t>();
+			return true;
+		} catch (const ContinueError&) { return false; }
+	}, touch.timeout().value(), 1s);
+	if (!found) {
+		reporter.timeout(vmc, vmc->get_last_screenshot());
+		throw std::runtime_error("Timeout");
+	}
+	return point;
+}
+
+void VisitorInterpreterActionMachine::visit_touch(const IR::Touch& touch) {
+	TRACE();
+	reporter.touch(vmc, touch);
+	try {
+		const auto event = touch.event_type();
+		if (event == "up") {
+			vmc->vm()->touch_up(static_cast<uint32_t>(touch.id()));
+			return;
+		}
+		Point point = resolve_touch_target(touch);
+		if (event == "down") {
+			vmc->vm()->touch_down(static_cast<uint32_t>(touch.id()), touch.id(), point.x, point.y);
+			return;
+		}
+		if (event == "move") {
+			vmc->vm()->touch_move(static_cast<uint32_t>(touch.id()), point.x, point.y);
+			return;
+		}
+		const int32_t tracking_id = ++next_touch_tracking_id;
+		vmc->vm()->touch_down(0, tracking_id, point.x, point.y);
+		bool active = true;
+		coro::Finally release_touch([&] { if (active) try { vmc->vm()->touch_up(0); } catch (...) {} });
+		if (event == "tap") {
+			timer.waitFor(60ms);
+		} else if (event == "swipe") {
+			int dx = 0, dy = 0;
+			if (touch.direction() == "left") dx = -300;
+			else if (touch.direction() == "right") dx = 300;
+			else if (touch.direction() == "up") dy = -300;
+			else if (touch.direction() == "down") dy = 300;
+			else throw std::runtime_error("Unknown touch swipe direction");
+			for (int step = 1; step <= 12; ++step) {
+				timer.waitFor(25ms);
+				const int64_t nx = std::max<int64_t>(0, int64_t(point.x) + int64_t(dx) * step / 12);
+				const int64_t ny = std::max<int64_t>(0, int64_t(point.y) + int64_t(dy) * step / 12);
+				vmc->vm()->touch_move(0, static_cast<uint32_t>(nx), static_cast<uint32_t>(ny));
+			}
+		} else throw std::runtime_error("Unknown touch action");
+		vmc->vm()->touch_up(0); active = false;
+	} catch (...) { std::throw_with_nested(ActionException(touch.ast_node, current_controller)); }
 }
 
 void VisitorInterpreterActionMachine::visit_mouse(const IR::Mouse& mouse) {
@@ -1185,6 +1286,24 @@ void VisitorInterpreterActionMachine::visit_cpu(const IR::Cpu& cpu) {
 	} catch (const std::exception&) {
 		std::throw_with_nested(ActionException(cpu.ast_node, current_controller));
 	}
+}
+
+void VisitorInterpreterActionMachine::visit_battery(const IR::Battery& battery) {
+	TRACE();
+	try { reporter.battery(vmc, battery); vmc->vm()->set_battery(battery.charge()); }
+	catch (...) { std::throw_with_nested(ActionException(battery.ast_node, current_controller)); }
+}
+
+void VisitorInterpreterActionMachine::visit_charging(const IR::Charging& charging) {
+	TRACE();
+	try { reporter.charging(vmc, charging); vmc->vm()->set_charging(charging.enabled()); }
+	catch (...) { std::throw_with_nested(ActionException(charging.ast_node, current_controller)); }
+}
+
+void VisitorInterpreterActionMachine::visit_lid(const IR::Lid& lid) {
+	TRACE();
+	try { reporter.lid(vmc, lid); vmc->vm()->set_lid(lid.open()); }
+	catch (...) { std::throw_with_nested(ActionException(lid.ast_node, current_controller)); }
 }
 
 void VisitorInterpreterActionMachine::visit_start(const IR::Start& start) {

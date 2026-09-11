@@ -157,3 +157,11 @@ Returns a new Point with the `x` (or `y`) coordinate adjusted by N pixels.
 ### `y <integer>`
 
 The X (or Y) coordinate value of the point.
+
+## UI selector
+
+The public shorthand `ui "<class>"` is equivalent to the JavaScript selector `find_ui("<class>")`. The reference implementation exposes nine class names: `Arrow`, `BidirectionalCounter`, `ButtonAdd`, `ButtonCloseRemove`, `Checkbox_Active`, `Checkbox_Inactive`, `IconRefresh`, `IconSearch`, and `TextButton`. The selector is supported by `wait` and mouse move/click/wheel targets. The reference grammar does not accept `ui` as a touch target, so the MiniOS fork keeps the same restriction.
+
+The open-source implementation does not redistribute the separately installed reference `UiDetector.onnx`/`UiClassifier.onnx` weights. `TextButton` uses the repository's existing OCR models plus deterministic compact-control geometry. The eight icon/control classes use an open geometric edge/template detector with class-specific structural gates. Unknown class names fail explicitly.
+
+`TextButton` rejects unbounded page/background regions and deduplicates OCR boxes resolving to the same control. The eight shape classes have a deterministic 8×8 synthetic confusion gate: all eight reference classes are detected in their own fixtures and no cross-class cell fires. A disposable GTK acceptance also verifies real `TextButton` wait, move, click, and wheel targeting through the normal interpreter/NN protocol.

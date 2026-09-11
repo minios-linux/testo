@@ -22,6 +22,12 @@ struct QemuVM: public VM {
 	void mouse_move_rel(int x, int y) override;
 	void mouse_hold(MouseButton buttons) override;
 	void mouse_release(MouseButton buttons) override;
+	void touch_down(uint32_t slot, int32_t tracking_id, uint32_t x, uint32_t y) override;
+	void touch_move(uint32_t slot, uint32_t x, uint32_t y) override;
+	void touch_up(uint32_t slot) override;
+	void set_battery(int32_t charge) override;
+	void set_charging(bool enabled) override;
+	void set_lid(bool open) override;
 	bool is_nic_plugged(const std::string& nic) const override;
 	void plug_nic(const std::string& nic) override;
 	void unplug_nic(const std::string& nic) override;
@@ -78,6 +84,11 @@ private:
 	uint64_t current_ram_mb = 0;
 	std::unordered_map<std::string, std::string> nic_pci_map;
 	std::vector<uint8_t> screenshot_buffer;
+	struct TouchState { int32_t tracking_id; int32_t x, y; uint32_t width, height; };
+	std::unordered_map<uint32_t, TouchState> active_touches;
+	int32_t current_battery = -1;
+	bool current_charging = false;
+	void send_touch_events(const nlohmann::json& events);
 
 	bool use_external_snapshots() const;
 

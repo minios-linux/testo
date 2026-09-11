@@ -49,3 +49,37 @@ TEST_CASE("guest additions channel accepts fragmented frame headers") {
 	REQUIRE(message.at("version") == "9.9.9");
 	REQUIRE(channel.offset == channel.incoming.size());
 }
+
+
+TEST_CASE("guest additions channel rejects zero and oversized frame lengths") {
+	for (uint32_t size: {0u, 1u, 16u * 1024u * 1024u + 1u, 0xffffffffu}) {
+		FragmentingChannel channel;
+		const auto* bytes = reinterpret_cast<const uint8_t*>(&size);
+		channel.incoming.insert(channel.incoming.end(), bytes, bytes + sizeof(size));
+		REQUIRE_THROWS_WITH(channel.receive(), "Invalid guest channel frame length");
+		REQUIRE(channel.offset == sizeof(size));
+	}
+}
+
+TEST_CASE("guest additions channel rejects a truncated fragmented payload") {
+	FragmentingChannel channel;
+	const uint32_t size = 8;
+	const auto* bytes = reinterpret_cast<const uint8_t*>(&size);
+	channel.incoming.insert(channel.incoming.end(), bytes, bytes + sizeof(size));
+	channel.incoming.insert(channel.incoming.end(), {'{', '"', 'x'});
+	REQUIRE_THROWS_WITH(channel.receive(), "EOF while reading");
+}
+
+
+TEST_CASE("guest additions channel rejects a header shifted by stale bytes") {
+	FragmentingChannel channel;
+	const nlohmann::json message = {{"method", "check_avaliable"}, {"version", "3.6.8"}};
+	const std::string text = message.dump();
+	const uint32_t size = static_cast<uint32_t>(text.size());
+	channel.incoming.push_back(0xff); // stale byte from a vanished connection
+	const auto* bytes = reinterpret_cast<const uint8_t*>(&size);
+	channel.incoming.insert(channel.incoming.end(), bytes, bytes + sizeof(size));
+	channel.incoming.insert(channel.incoming.end(), text.begin(), text.end());
+	REQUIRE_THROWS_WITH(channel.receive(), "Invalid guest channel frame prefix");
+	REQUIRE(channel.offset == sizeof(size) + 1);
+}

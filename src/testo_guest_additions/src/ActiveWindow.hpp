@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+
 
 struct ActiveWindowGeometry {
 	int32_t x = 0;

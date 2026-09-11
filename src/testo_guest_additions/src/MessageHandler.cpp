@@ -81,6 +81,7 @@ void MessageHandler::do_handle_message(const std::string& method_name) {
 		return handle_get_file_info();
 	} else if (method_name == "active_window") {
 		return handle_active_window();
+
 	} else if (method_name == "record") {
 		return record_input(*channel);
 	} else if (method_name == "copy_file") {
@@ -183,6 +184,7 @@ void MessageHandler::handle_active_window() {
 	};
 	channel->send(std::move(response));
 }
+
 
 void MessageHandler::handle_copy_file() {
 	const nlohmann::json& args = command.at("args");

@@ -1,6 +1,7 @@
 
 #include "GlobalFunctions.hpp"
 #include "Tensor.hpp"
+#include "../nn/UiDetector.hpp"
 #include <iostream>
 
 namespace js {
@@ -30,6 +31,12 @@ Value find_text(ContextRef ctx, const ValueRef this_val, const std::vector<Value
 	}
 	
 	return TextTensor(ctx, tensor);
+}
+
+Value find_ui(ContextRef ctx, const ValueRef this_val, const std::vector<ValueRef>& args) {
+	if (args.size() != 1) throw std::runtime_error("Invalid arguments count in find_ui");
+	std::string type = args.at(0);
+	return TextTensor(ctx, nn::find_ui(ctx.image(), type));
 }
 
 Value find_img(ContextRef ctx, const ValueRef this_val, const std::vector<ValueRef>& args) {

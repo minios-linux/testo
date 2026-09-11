@@ -46,6 +46,12 @@ For a virtual machine there is a set of **mandatory** attributes:
 - `loader` - Type: string. Path to a custom loader blob file. **Unavailable for Hyper-V**.
 - `nvram` - Type: attribute block with a required `source` string. **arm64/QEMU only**. Selects the initial writable firmware-variable image; when omitted, the arm64 backend uses `/usr/share/AAVMF/AAVMF_VARS.fd`. The amd64 parser does not accept this attribute.
 - `qemu_enable_usb3` - Type: boolean. Enables USB 3 controller for the virtual machine. When the value is `false`, USB 2 controller is enabled instead.  Default value: `true`. **Unavailable for Hyper-V**.
+- `multitouch` - Type: boolean. Enables the QEMU multitouch input device used by `touch` actions. Default: `false`. On x86 QEMU this requires QEMU with the `mtt` input event interface (QEMU 8.1 or newer). Current libvirt releases do not expose this device as a normal `<input>` type, so the backend uses QEMU's native `virtio-multitouch-pci` device. **Unavailable for Hyper-V.** The guest must provide the Linux `virtio_input` driver (or an equivalent virtio-input implementation); MiniOS kernels ship it as a module.
+- `battery` - Type: number or numeric string in the range 0..100. Initial virtual battery charge percentage. Requires QEMU's `battery-set-state` monitor extension; stock QEMU 10 does not provide it.
+- `charging` - Type: string, `"on"` or `"off"`. Initial AC adapter state. Requires QEMU's `ac-adapter-set-state` monitor extension.
+- `lid` - Type: string, `"open"` or `"close"`. Initial lid state. Requires QEMU's `lid-button-set-state` monitor extension.
+
+The three power attributes intentionally match the reference Testo grammar. They do not emulate power state through guest scripts. On an unpatched stock QEMU, startup fails with the missing monitor-command diagnostic, the same as the reference implementation.
 
 ## Disks configuration
 
@@ -109,6 +115,39 @@ To do so you should use the `video` attribute instance of the virtual machine co
 `video` attribute takes a block of inner attributes as a value. There is only one inner attribute available at the moment:
 
 - `adapter_type` - Type: string. Video device model. Possible values: `vmvga`, `qxl`, `cirrus`, `virtio`.
+
+### Choosing a repeatable graphical configuration
+
+The x86 QEMU preference order remains `vmvga`, `qxl`, then `cirrus`, restricted
+to models reported by libvirt. The default is not selected according to the
+installed guest OS. Declare the adapter explicitly for graphical test fixtures:
+
+```testo
+video main: {
+    adapter_type: "qxl"
+}
+```
+
+The 2026-09-10 local MiniOS XFCE qualification found working terminal interaction
+with both explicit `qxl` and `virtio`, on Trixie and Excalibur under BIOS and UEFI.
+The automatic `vmvga` choice did not pass that graphical workflow in any of the
+four corresponding cases. These are image/host-specific results, not a universal
+ranking for every guest. No global video default was changed.
+
+### QEMU machine type
+
+The x86 backend does not currently expose a public machine-type attribute.
+Libvirt selected `pc-i440fx-10.0` on the qualification host. The candidate
+attributes `machine_type`, `machine`, `chipset` and `qemu_machine` were rejected
+by both tested parsers; do not insert them into ordinary scenarios.
+
+A separate, test-only native XML profile verified Trixie with Q35, PCIe, SATA
+boot media and explicit QXL/virtio under both BIOS and UEFI. This establishes a
+backend capability, not a new language feature. The native profile converted IDE
+to SATA and regenerated PCI/PCIe addresses; it did not just replace a machine-name
+string. Keep machine and video defaults stable until an explicit compatible configuration interface
+and broader guest coverage justify a change. Reproduction is documented in
+`tests/hardware/README.md`.
 
 ## Bootloader configuration
 

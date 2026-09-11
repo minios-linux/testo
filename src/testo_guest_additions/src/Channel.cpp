@@ -15,11 +15,24 @@ nlohmann::json Channel::receive() {
 		break;
 	}
 
-	// spdlog::info("msg_size = {}", msg_size);
+	// A stale fragment can survive a host reconnect around a guest-service
+	// restart. Never let an arbitrary length wedge the single virtio port.
+	constexpr uint32_t max_json_frame = 16u * 1024u * 1024u;
+	if (msg_size < 2 || msg_size > max_json_frame) {
+		throw std::runtime_error("Invalid guest channel frame length");
+	}
 
-	std::string json_str;
-	json_str.resize(msg_size);
-	receive_raw((uint8_t*)json_str.data(), json_str.size());
+	// Every protocol message is a JSON object. Reading and validating the
+	// first payload byte before allocating the rest also catches a header
+	// shifted by stale bytes from a connection that vanished during restart.
+	uint8_t first = 0;
+	receive_raw(&first, 1);
+	if (first != static_cast<uint8_t>('{')) {
+		throw std::runtime_error("Invalid guest channel frame prefix");
+	}
+	std::string json_str(msg_size, '\0');
+	json_str[0] = '{';
+	receive_raw(reinterpret_cast<uint8_t*>(&json_str[1]), json_str.size() - 1);
 
 	// spdlog::info("json_str = {}", json_str);
 

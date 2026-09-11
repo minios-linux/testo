@@ -62,6 +62,7 @@ nlohmann::json GuestAdditions::get_file_info(const fs::path& path) {
 	return response.at("result");
 }
 
+
 nlohmann::json GuestAdditions::active_window() {
 	nlohmann::json request = {
 		{"method", "active_window"}
@@ -172,7 +173,7 @@ void GuestAdditions::record(const std::function<void(const nlohmann::json&)>& ca
 	}
 	send({{"method", "record"}});
 	while (true) {
-		auto response = recv();
+		auto response = recv(65536);
 		const auto status = response.at("status").get<std::string>();
 		if (status == "finished") return;
 		if (status != "pending" && status != "match" && status != "move") {
@@ -272,9 +273,10 @@ void GuestAdditions::send(nlohmann::json command) {
 	send_raw((uint8_t*)command_str.data(), command_str.size());
 }
 
-nlohmann::json GuestAdditions::recv() {
+nlohmann::json GuestAdditions::recv(uint32_t max_bytes) {
 	uint32_t json_length = 0;
 	recv_raw((uint8_t*)&json_length, sizeof(json_length));
+	if (!json_length || json_length > max_bytes) throw std::runtime_error("Invalid guest response length");
 	std::string json_str;
 	json_str.resize(json_length);
 	recv_raw((uint8_t*)json_str.data(), json_str.size());

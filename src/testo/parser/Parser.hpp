@@ -110,6 +110,7 @@ struct Parser {
 	std::shared_ptr<AST::Hold> hold();
 	std::shared_ptr<AST::Release> release();
 	std::shared_ptr<AST::Mouse> mouse();
+	std::shared_ptr<AST::Touch> touch();
 	std::shared_ptr<AST::MouseMoveClick> mouse_move_click();
 	std::shared_ptr<AST::MouseHold> mouse_hold();
 	std::shared_ptr<AST::MouseRelease> mouse_release();
@@ -126,6 +127,9 @@ struct Parser {
 	std::shared_ptr<AST::Plug> plug();
 	std::shared_ptr<AST::Ram> ram();
 	std::shared_ptr<AST::Cpu> cpu();
+	std::shared_ptr<AST::Battery> battery();
+	std::shared_ptr<AST::Charging> charging();
+	std::shared_ptr<AST::Lid> lid();
 	std::shared_ptr<AST::Start> start();
 	std::shared_ptr<AST::Stop> stop();
 	std::shared_ptr<AST::Shutdown> shutdown();
@@ -152,6 +156,7 @@ struct Parser {
 	std::shared_ptr<AST::SelectJS> select_js();
 	std::shared_ptr<AST::SelectImg> select_img();
 	std::shared_ptr<AST::SelectImgTag> select_imgtag();
+	std::shared_ptr<AST::SelectUI> select_ui();
 	std::shared_ptr<AST::SelectText> select_text();
 
 	std::shared_ptr<AST::String> string();

@@ -124,6 +124,22 @@ private:
 	std::shared_ptr<VarMap> var_map;
 };
 
+struct Touch: Node<AST::Touch> {
+	Touch(std::shared_ptr<ASTType> ast_node, std::shared_ptr<StackNode> stack, std::shared_ptr<VarMap> var_map_ = nullptr):
+		Node(std::move(ast_node), std::move(stack)), var_map(std::move(var_map_)) {}
+	std::string event_type() const;
+	bool has_id() const;
+	int32_t id() const;
+	bool has_coordinates() const;
+	MouseCoordinates coordinates() const;
+	bool has_selectable() const;
+	MouseSelectable selectable() const;
+	std::string direction() const;
+	TimeInterval timeout() const;
+private:
+	std::shared_ptr<VarMap> var_map;
+};
+
 struct SelectJS: Node<AST::SelectJS> {
 	SelectJS(std::shared_ptr<ASTType> ast_node, std::shared_ptr<StackNode> stack, std::shared_ptr<VarMap> var_map_):
 		Node(std::move(ast_node), std::move(stack)), var_map(std::move(var_map_)) {}
@@ -158,6 +174,14 @@ struct SelectImgTag: Node<AST::SelectImgTag> {
 
 	std::string tag() const;
 
+private:
+	std::shared_ptr<VarMap> var_map;
+};
+
+struct SelectUI: Node<AST::SelectUI> {
+	SelectUI(std::shared_ptr<ASTType> ast_node, std::shared_ptr<StackNode> stack, std::shared_ptr<VarMap> var_map_):
+		Node(std::move(ast_node), std::move(stack)), var_map(std::move(var_map_)) {}
+	std::string type() const;
 private:
 	std::shared_ptr<VarMap> var_map;
 };
@@ -237,6 +261,19 @@ struct Cpu: Node<AST::Cpu> {
 	using Node<AST::Cpu>::Node;
 	bool is_add() const;
 	size_t number() const;
+};
+
+struct Battery: Node<AST::Battery> {
+	using Node<AST::Battery>::Node;
+	int32_t charge() const;
+};
+struct Charging: Node<AST::Charging> {
+	using Node<AST::Charging>::Node;
+	bool enabled() const;
+};
+struct Lid: Node<AST::Lid> {
+	using Node<AST::Lid>::Node;
+	bool open() const;
 };
 
 struct Start:Node<AST::Start> {

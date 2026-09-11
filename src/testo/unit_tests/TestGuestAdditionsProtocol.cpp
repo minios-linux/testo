@@ -95,6 +95,7 @@ TEST_CASE("current GA active_window request and response shape") {
 	REQUIRE(request.at("version").is_string());
 }
 
+
 TEST_CASE("generated exec scripts remain in the guest") {
 	FakeGuestAdditions ga;
 
@@ -281,4 +282,17 @@ TEST_CASE("GA recording forwards pointer moves without acknowledging them") {
 	});
 	REQUIRE(count == 1);
 	REQUIRE(ga.sent_request().at("method") == "record");
+}
+
+TEST_CASE("recording response length is bounded before body allocation") {
+	for (uint32_t size: {0u,65537u,0xffffffffu}) {
+		FakeGuestAdditions ga;
+		const auto* bytes=reinterpret_cast<const uint8_t*>(&size);
+		ga.incoming.insert(ga.incoming.end(),bytes,bytes+sizeof(size));
+		bool called=false;
+		REQUIRE_THROWS_WITH(ga.record([&](const nlohmann::json&) { called=true; }),
+			"Invalid guest response length");
+		REQUIRE_FALSE(called);
+		REQUIRE(ga.incoming_offset==4);
+	}
 }

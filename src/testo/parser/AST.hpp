@@ -196,6 +196,10 @@ struct SelectImgTag: public BasicSelectExpr {
 	using BasicSelectExpr::BasicSelectExpr;
 };
 
+struct SelectUI: public BasicSelectExpr {
+	using BasicSelectExpr::BasicSelectExpr;
+};
+
 struct SelectBinOp: public SelectExpr {
 	SelectBinOp(std::shared_ptr<SelectExpr> left_, Token op_, std::shared_ptr<SelectExpr> right_):
 		left(std::move(left_)), op(std::move(op_)), right(std::move(right_)) {}
@@ -866,6 +870,31 @@ struct Mouse: public Action {
 	std::shared_ptr<MouseEvent> event;
 };
 
+struct Touch: public Action {
+	Touch(Token touch_, Token event_, Token id_keyword_, std::shared_ptr<Number> id_,
+		std::shared_ptr<MouseMoveTarget> target_, Token direction_):
+		touch(std::move(touch_)), event(std::move(event_)), id_keyword(std::move(id_keyword_)),
+		id(std::move(id_)), target(std::move(target_)), direction(std::move(direction_)) {}
+	Pos begin() const override { return touch.begin(); }
+	Pos end() const override {
+		if (direction) return direction.end();
+		if (target) return target->end();
+		if (id) return id->end();
+		return event.end();
+	}
+	std::string to_string() const override {
+		std::string result = touch.value() + " " + event.value();
+		if (id) result += " " + id_keyword.value() + " " + id->to_string();
+		if (target) result += " " + target->to_string();
+		if (direction) result += " " + direction.value();
+		return result;
+	}
+	Token touch, event, id_keyword;
+	std::shared_ptr<Number> id;
+	std::shared_ptr<MouseMoveTarget> target;
+	Token direction;
+};
+
 struct PlugResource: public Node {
 	using Node::Node;
 };
@@ -1035,6 +1064,30 @@ struct Cpu: public Action {
 	Token cpu;
 	Token operation;
 	std::shared_ptr<Number> number;
+};
+
+struct Battery: public Action {
+	Battery(Token token_, std::shared_ptr<Number> charge_): token(std::move(token_)), charge(std::move(charge_)) {}
+	Pos begin() const override { return token.begin(); }
+	Pos end() const override { return charge->end(); }
+	std::string to_string() const override { return token.value() + " " + charge->to_string(); }
+	Token token; std::shared_ptr<Number> charge;
+};
+
+struct Charging: public Action {
+	Charging(Token token_, Token state_): token(std::move(token_)), state(std::move(state_)) {}
+	Pos begin() const override { return token.begin(); }
+	Pos end() const override { return state.end(); }
+	std::string to_string() const override { return token.value() + " " + state.value(); }
+	Token token, state;
+};
+
+struct Lid: public Action {
+	Lid(Token token_, Token state_): token(std::move(token_)), state(std::move(state_)) {}
+	Pos begin() const override { return token.begin(); }
+	Pos end() const override { return state.end(); }
+	std::string to_string() const override { return token.value() + " " + state.value(); }
+	Token token, state;
 };
 
 struct Start: public ElementaryAction {

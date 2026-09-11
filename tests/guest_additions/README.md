@@ -63,3 +63,19 @@ availability; a later successful status query cannot hide a failed restart.
 The recording gate also checks eight rapid idle reconnects without retries of
 the first request. Intentional partial-frame resets require a readiness probe;
 transport failures may be retried there, but invalid protocol replies fail.
+
+## Host screenshot stream regression
+
+```sh
+cmake --build build --target testo_stream_buffer_tests
+build/out/sbin/testo_stream_buffer_tests
+```
+
+This standalone target compiles the actual libvirt Stream wrapper against
+controlled test doubles, not a live VM. It covers empty and fragmented streams,
+exact buffer capacity, a 1920x1440 RGB payload inside the existing ten-MB buffer,
+real overflow, boundary sentinels and transport errors. Overflow must abort
+exactly once. The doubles are linked only into this test executable.
+This is foundational recorder coverage, not an end-to-end recorder acceptance.
+
+## Desktop capability discovery

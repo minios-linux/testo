@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.15)
+add_definitions(-DTESTO_VERSION="${TESTO_VERSION}")
+add_library(testo_recorder_core STATIC Scenario.cpp Output.cpp Targets.cpp ../testo/Keyboard.cpp)
+target_link_libraries(testo_recorder_core stb)
+add_executable(testo_recorder_tests EXCLUDE_FROM_ALL ../../tests/recorder/core_test.cpp)
+target_link_libraries(testo_recorder_tests testo_recorder_core)
+add_executable(testo-recorder main.cpp Screenshot.cpp)
+target_link_libraries(testo-recorder testo_recorder_core qemu testo_guest_additions_protocol coro pthread)
+
+add_subdirectory(pkg/linux)

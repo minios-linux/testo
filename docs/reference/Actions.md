@@ -65,6 +65,20 @@ cpu remove <number>
 
 The action is not supported by Hyper-V.
 
+## battery / charging / lid
+
+These actions update the optional virtual power-device state declared by the matching machine attributes. Their grammar is compatible with the reference implementation:
+
+```text
+battery <0..100>
+charging on|off
+lid open|close
+```
+
+`battery` requires a `battery` machine attribute, `charging` requires `charging`, and `lid` requires `lid`. On QEMU they use the monitor commands `battery-set-state`, `ac-adapter-set-state`, and `lid-button-set-state` respectively. Those commands are not part of stock QEMU 10; a QEMU build without the power-control extension rejects the action explicitly. Testo does not substitute guest-side scripts or ACPI keystrokes.
+
+Changing the charging state also republishes the current battery state so its `charging`/`discharging` flags remain consistent, matching the reference implementation.
+
 ## snapshot create / snapshot revert
 
 Create and restore a temporary checkpoint for the current test. The actions take no arguments and are available on QEMU virtual machines and virtual flash drives.
@@ -251,6 +265,40 @@ type "Привет world!" autoswitch LeftShift + LeftAlt
 ## mouse
 
 Mouse-related actions are documented [here](Mouse%20actions.md).
+
+## touch
+
+Touch actions use QEMU's multitouch input device. Add `multitouch: true` to the
+machine definition before using them. Coordinates are absolute screen pixels.
+Explicit contacts are identified by a non-negative `id` and can overlap:
+
+```testo
+touch down id 0 200 150
+touch down id 1 400 150
+touch move id 0 250 200
+touch up id 0
+touch up id 1
+```
+
+`touch tap <target>` performs a short primary contact. `touch swipe <target>
+<direction>` moves 300 pixels over 300 ms in 12 steps; `direction` is `left`,
+`right`, `up`, or `down`. The target may be direct coordinates or any normal
+mouse-selectable target (text, `img`, `imgtag`, or `js`). Selector targets accept
+a `timeout` option before the swipe direction; its default is controlled by
+`TESTO_TOUCH_TARGET_DEFAULT_TIMEOUT`. Direct coordinate targets do not accept a
+timeout option.
+
+```testo
+touch tap 400 300
+touch tap "Continue" timeout 20s
+touch swipe img "list.png" timeout 15s up
+```
+
+A selectable target is resolved without first moving the mouse pointer. Touch
+contact state is tracked by slot; moving or releasing an inactive slot is an
+error. Coordinates outside the current screen are rejected rather than wrapped.
+The current QEMU implementation is x86-only; other backends report touch input as
+unsupported instead of silently emulating it with mouse events.
 
 ## step
 

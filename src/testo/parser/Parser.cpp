@@ -551,6 +551,10 @@ std::shared_ptr<AST::Controller> Parser::controller() {
 			{"cpu_model", {false, [&]{ return string(); }}},
 			{"qemu_spice_agent", {false, [&]{ return boolean(); }}},
 			{"qemu_enable_usb3", {false, [&]{ return boolean(); }}},
+			{"multitouch", {false, [&]{ return boolean(); }}},
+			{"battery", {false, [&]() -> std::shared_ptr<AST::Node> { return test_string() ? std::static_pointer_cast<AST::Node>(string()) : std::static_pointer_cast<AST::Node>(number()); }}},
+			{"charging", {false, [&]{ return string(); }}},
+			{"lid", {false, [&]{ return string(); }}},
 			{"setup_bootstrap_test", {false, [&]{ return boolean(); }}},
 			{"graphics", {false, [&]{ return attr_block({
 				{"spice_address", {false, [&]{ return string(); }}},
@@ -689,12 +693,20 @@ std::shared_ptr<Action> Parser::action() {
 		action = release();
 	} else if (test_id("mouse")) {
 		action = mouse();
+	} else if (test_id("touch")) {
+		action = touch();
 	} else if (test_id("plug") || test_id("unplug")) {
 		action = plug();
 	} else if (test_id("ram")) {
 		action = ram();
 	} else if (test_id("cpu")) {
 		action = cpu();
+	} else if (test_id("battery")) {
+		action = battery();
+	} else if (test_id("charging")) {
+		action = charging();
+	} else if (test_id("lid")) {
+		action = lid();
 	} else if (test_id("start")) {
 		action = start();
 	} else if (test_id("stop")) {
@@ -789,7 +801,7 @@ std::shared_ptr<Type> Parser::type() {
 std::shared_ptr<Wait> Parser::wait() {
 	Token wait_token = eat_id("wait");
 
-	if (!test_selectable()) {
+	if (!test_selectable() && !test_id("ui")) {
 		throw ExceptionWithPos(LT(1).begin(), "Error: expexted an object to wait");
 	}
 
@@ -840,6 +852,25 @@ std::shared_ptr<Release> Parser::release() {
 	}
 
 	return std::make_shared<Release>(release_token, combination);
+}
+
+std::shared_ptr<AST::Touch> Parser::touch() {
+	Token touch_token = eat_id("touch");
+	Token event = eat_id({"tap", "swipe", "down", "move", "up"});
+	Token id_keyword, direction;
+	std::shared_ptr<AST::Number> id;
+	std::shared_ptr<AST::MouseMoveTarget> target;
+	if (event.value() == "down" || event.value() == "move" || event.value() == "up") {
+		id_keyword = eat_id("id");
+		id = number();
+		if (event.value() != "up") target = mouse_coordinates();
+	} else {
+		if (test_selectable()) target = mouse_selectable();
+		else if (LA(1) == Token::category::number) target = mouse_coordinates();
+		else throw ExceptionWithPos(LT(1).begin(), "Error: touch target is required");
+		if (event.value() == "swipe") direction = eat_id({"up", "down", "left", "right"});
+	}
+	return std::make_shared<AST::Touch>(touch_token, event, id_keyword, id, target, direction);
 }
 
 std::shared_ptr<AST::Mouse> Parser::mouse() {
@@ -915,7 +946,7 @@ std::shared_ptr<AST::MouseMoveClick> Parser::mouse_move_click() {
 
 	std::shared_ptr<MouseMoveTarget> target = nullptr;
 
-	if (test_selectable()) {
+	if (test_selectable() || test_id("ui")) {
 		target = mouse_selectable();
 	} else if (LA(1) == Token::category::number) {
 		target = mouse_coordinates();
@@ -942,7 +973,7 @@ std::shared_ptr<AST::MouseRelease> Parser::mouse_release() {
 std::shared_ptr<AST::MouseWheel> Parser::mouse_wheel() {
 	Token event_token = eat_id({"wheel-up", "wheel-down"});
 	std::shared_ptr<AST::BasicSelectExpr> target = nullptr;
-	if (test_string() || test_id("js") || test_id("img") || test_id("imgtag")) {
+	if (test_string() || test_id("js") || test_id("img") || test_id("imgtag") || test_id("ui")) {
 		target = basic_select_expr();
 	}
 	auto options = option_seq({
@@ -1033,6 +1064,24 @@ std::shared_ptr<Cpu> Parser::cpu() {
 	Token operation = eat_id({"add", "remove"});
 	auto amount = number();
 	return std::make_shared<Cpu>(cpu_token, operation, amount);
+}
+
+std::shared_ptr<Battery> Parser::battery() {
+	Token token = eat_id("battery");
+	auto charge = number();
+	return std::make_shared<Battery>(token, charge);
+}
+
+std::shared_ptr<Charging> Parser::charging() {
+	Token token = eat_id("charging");
+	Token state = eat_id({"on", "off"});
+	return std::make_shared<Charging>(token, state);
+}
+
+std::shared_ptr<Lid> Parser::lid() {
+	Token token = eat_id("lid");
+	Token state = eat_id({"open", "close"});
+	return std::make_shared<Lid>(token, state);
 }
 
 std::shared_ptr<Start> Parser::start() {
@@ -1283,6 +1332,8 @@ std::shared_ptr<AST::BasicSelectExpr> Parser::basic_select_expr() {
 		return select_img();
 	} else if(test_id("imgtag")) {
 		return select_imgtag();
+	} else if(test_id("ui")) {
+		return select_ui();
 	} else {
 		throw ExceptionWithPos(LT(1).begin(), "Error: Unknown selective object type: " + LT(1).value());
 	}
@@ -1318,6 +1369,12 @@ std::shared_ptr<SelectImgTag> Parser::select_imgtag() {
 	Token imgtag = eat_id("imgtag");
 	auto tag = string();
 	return std::shared_ptr<SelectImgTag>(new SelectImgTag(imgtag, tag));
+}
+
+std::shared_ptr<SelectUI> Parser::select_ui() {
+	Token ui = eat_id("ui");
+	auto type = string();
+	return std::make_shared<SelectUI>(ui, type);
 }
 
 std::shared_ptr<SelectText> Parser::select_text() {
@@ -1379,7 +1436,7 @@ std::shared_ptr<Check> Parser::check() {
 
 	std::shared_ptr<SelectExpr> select_expression(nullptr);
 
-	if (!test_selectable()) {
+	if (!test_selectable() && !test_id("ui")) {
 		throw ExceptionWithPos(LT(1).begin(), "Error: expexted an object to check");
 	}
 

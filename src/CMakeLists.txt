@@ -19,3 +19,10 @@ endif()
 
 add_subdirectory_if_exists(testo_guest_additions_protocol)
 add_subdirectory_if_exists(testo_nn_server)
+if (TESTO_PACKAGE_ONNX_RUNTIME)
+	add_subdirectory_if_exists(testo_onnxruntime)
+endif()
+
+if (UNIX AND NOT APPLE)
+	add_subdirectory_if_exists(testo_recorder)
+endif()

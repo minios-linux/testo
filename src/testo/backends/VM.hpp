@@ -7,6 +7,7 @@
 #include <testo_guest_additions_protocol/GuestAdditions.hpp>
 #include <stb/Image.hpp>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 
 enum class VmState {
 	Stopped,
@@ -36,6 +37,18 @@ struct VM {
 	virtual void mouse_move_rel(int x, int y) = 0;
 	virtual void mouse_hold(MouseButton button) = 0;
 	virtual void mouse_release(MouseButton button) = 0;
+	virtual void touch_down(uint32_t slot, int32_t tracking_id, uint32_t x, uint32_t y) {
+		throw std::runtime_error("Touch input is not supported by this backend");
+	}
+	virtual void touch_move(uint32_t slot, uint32_t x, uint32_t y) {
+		throw std::runtime_error("Touch input is not supported by this backend");
+	}
+	virtual void touch_up(uint32_t slot) {
+		throw std::runtime_error("Touch input is not supported by this backend");
+	}
+	virtual void set_battery(int32_t) { throw std::runtime_error("Battery control is not supported by this backend"); }
+	virtual void set_charging(bool) { throw std::runtime_error("Charging control is not supported by this backend"); }
+	virtual void set_lid(bool) { throw std::runtime_error("Lid control is not supported by this backend"); }
 	virtual bool is_nic_plugged(const std::string& pci_addr) const = 0;
 	virtual void plug_nic(const std::string& nic) = 0;
 	virtual void unplug_nic(const std::string& pci_addr) = 0;

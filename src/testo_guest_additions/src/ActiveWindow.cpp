@@ -1,6 +1,8 @@
 #include "ActiveWindow.hpp"
 
 #ifdef __linux__
+#include "DesktopTransport.hpp"
+#include <optional>
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -30,6 +32,8 @@ struct SessionCandidate {
 	std::string display_number;
 	std::string xauthority;
 };
+// Cache only the verified session paths, never the authentication cookie.
+thread_local std::optional<SessionCandidate> preferred_session;
 
 class Socket {
 public:
@@ -74,25 +78,11 @@ void append_pad4(std::vector<uint8_t>& out) {
 }
 
 bool send_all(int fd, const uint8_t* data, size_t size) {
-	for (size_t off = 0; off < size;) {
-		if (DesktopClock::now() >= desktop_deadline) return false;
-		ssize_t n = ::send(fd, data + off, size - off, MSG_NOSIGNAL);
-		if (n < 0 && errno == EINTR) continue;
-		if (n <= 0) return false;
-		off += static_cast<size_t>(n);
-	}
-	return true;
+	return desktop_io::send(fd, data, size, desktop_deadline);
 }
 
 bool recv_all(int fd, uint8_t* data, size_t size) {
-	for (size_t off = 0; off < size;) {
-		if (DesktopClock::now() >= desktop_deadline) return false;
-		ssize_t n = ::recv(fd, data + off, size - off, 0);
-		if (n < 0 && errno == EINTR) continue;
-		if (n <= 0) return false;
-		off += static_cast<size_t>(n);
-	}
-	return true;
+	return desktop_io::receive(fd, data, size, desktop_deadline);
 }
 
 std::string read_binary_file(const std::string& path) {
@@ -193,6 +183,7 @@ void add_process_sessions(std::vector<SessionCandidate>& result, std::set<std::s
 	DIR* proc = ::opendir("/proc");
 	if (!proc) return;
 	while (dirent* entry = ::readdir(proc)) {
+		if (DesktopClock::now() >= desktop_deadline) break;
 		if (!numeric_suffix(entry->d_name)) continue;
 		const std::string env = read_binary_file(std::string("/proc/") + entry->d_name + "/environ");
 		if (env.empty()) continue;
@@ -432,10 +423,18 @@ ActiveWindowGeometry query_session(const SessionCandidate& session) {
 ActiveWindowGeometry get_active_window_geometry() {
 	desktop_deadline = DesktopClock::now() + std::chrono::seconds(2);
 	try {
+		if (preferred_session) {
+			auto geometry = query_session(*preferred_session);
+			if (geometry.width || geometry.height) return geometry;
+			preferred_session.reset();
+		}
 		for (const auto& session: find_sessions()) {
 			if (DesktopClock::now() >= desktop_deadline) break;
 			ActiveWindowGeometry geometry = query_session(session);
-			if (geometry.width != 0 || geometry.height != 0) return geometry;
+			if (geometry.width || geometry.height) {
+				preferred_session = session;
+				return geometry;
+			}
 		}
 	} catch (...) {
 	}
@@ -444,20 +443,27 @@ ActiveWindowGeometry get_active_window_geometry() {
 
 bool get_pointer_position(int32_t& x, int32_t& y) {
 	desktop_deadline = DesktopClock::now() + std::chrono::seconds(2);
-	for (const auto& session: find_sessions()) {
-		if (DesktopClock::now() >= desktop_deadline) break;
+	auto query = [&](const SessionCandidate& session) {
 		Socket socket = connect_x11(session.display_number);
 		uint32_t root = 0;
-		if (!socket || !x11_setup(socket.get(), session, root)) continue;
+		if (!socket || !x11_setup(socket.get(), session, root)) return false;
 		std::vector<uint8_t> request{38, 0}; // QueryPointer
 		append_le16(request, 2);
 		append_le32(request, root);
 		uint8_t reply[32]{};
 		if (!send_all(socket.get(), request.data(), request.size()) ||
-			!recv_reply(socket.get(), reply) || !reply[1]) continue;
+			!recv_reply(socket.get(), reply) || !reply[1]) return false;
 		x = static_cast<int16_t>(read_le16(reply + 16));
 		y = static_cast<int16_t>(read_le16(reply + 18));
 		return true;
+	};
+	if (preferred_session) {
+		if (query(*preferred_session)) return true;
+		preferred_session.reset();
+	}
+	for (const auto& session: find_sessions()) {
+		if (DesktopClock::now() >= desktop_deadline) break;
+		if (query(session)) { preferred_session = session; return true; }
 	}
 	return false;
 }

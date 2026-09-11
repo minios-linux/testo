@@ -409,6 +409,16 @@ void Reporter::cpu(std::shared_ptr<IR::Machine> vmc, const IR::Cpu& action) {
 	report(fmt::format("{}\n", vmc->name()), yellow);
 }
 
+void Reporter::battery(std::shared_ptr<IR::Machine> vmc, const IR::Battery& action) {
+	report_prefix(blue); report(fmt::format("Setting battery charge to {}% on virtual machine ", action.charge()), blue); report(vmc->name() + "\n", yellow);
+}
+void Reporter::charging(std::shared_ptr<IR::Machine> vmc, const IR::Charging& action) {
+	report_prefix(blue); report(action.enabled() ? "Turning charging on on virtual machine " : "Turning charging off on virtual machine ", blue); report(vmc->name() + "\n", yellow);
+}
+void Reporter::lid(std::shared_ptr<IR::Machine> vmc, const IR::Lid& action) {
+	report_prefix(blue); report(action.open() ? "Opening lid on virtual machine " : "Closing lid on virtual machine ", blue); report(vmc->name() + "\n", yellow);
+}
+
 void Reporter::start(std::shared_ptr<IR::Machine> vmc) {
 	report_prefix(blue);
 	report(fmt::format("Starting virtual machine "), blue);
@@ -687,6 +697,14 @@ void Reporter::mouse_wheel(std::shared_ptr<IR::Machine> vmc, const IR::MouseWhee
 	report(fmt::format("for {} with interval {}, scroll interval {} in virtual machine ",
 		action.timeout().str(), action.interval().str(), action.scroll()), blue);
 	report(fmt::format("{}\n", vmc->name()), yellow);
+}
+
+void Reporter::touch(std::shared_ptr<IR::Machine> vmc, const IR::Touch& action) {
+	report_prefix(blue);
+	report("Touch ", blue);
+	report(action.ast_node->to_string().substr(6) + " ", yellow);
+	report("in virtual machine ", blue);
+	report(vmc->name() + "\n", yellow);
 }
 
 void Reporter::exec_command_output(const std::string& text) {

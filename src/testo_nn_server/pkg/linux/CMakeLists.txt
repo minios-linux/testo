@@ -19,13 +19,6 @@ install(FILES
 	PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 
 install(FILES
-	${CMAKE_SOURCE_DIR}/src/testo_nn_server/nn/TextColorPicker.onnx
-	${CMAKE_SOURCE_DIR}/src/testo_nn_server/nn/TextDetector.onnx
-	${CMAKE_SOURCE_DIR}/src/testo_nn_server/nn/TextRecognizer.onnx
-	DESTINATION /usr/share/testo
-	PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
-
-install(FILES
 	${CMAKE_CURRENT_SOURCE_DIR}/sample-config.json
 	DESTINATION /etc/testo
 	PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
@@ -55,7 +48,8 @@ set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
 ${CMAKE_CURRENT_SOURCE_DIR}/prerm;\
 ${CMAKE_CURRENT_SOURCE_DIR}/postrm;")
 
-set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "testo-onnxruntime (= ${TESTO_VERSION}), libc6, libgcc-s1, libstdc++6, zlib1g")
 
 add_package(testo-nn-server-package)
 add_dependencies(testo-nn-server-package testo_nn_server)

@@ -9,7 +9,7 @@
 
 QemuLinuxChannel::QemuLinuxChannel() {
 	std::string fd_path = "/dev/virtio-ports/negotiator.0";
-	fd = open (fd_path.c_str(), O_RDWR);
+	fd = open(fd_path.c_str(), O_RDWR | O_CLOEXEC);
 	if (fd < 0) {
 		std::string error_msg = "error " + std::to_string(errno) + " opening " + fd_path + ": " + strerror (errno);
 		throw std::runtime_error(error_msg);

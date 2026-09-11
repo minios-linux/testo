@@ -9,6 +9,15 @@ void TestParseStringifyActions(const std::string& str) {
 	REQUIRE(str == str2);
 }
 
+TEST_CASE("parse current touch actions") {
+	TestParseStringifyActions("{ touch down id 0 10 20; }");
+	TestParseStringifyActions("{ touch move id 1 +30 +40; }");
+	TestParseStringifyActions("{ touch up id 1; }");
+	TestParseStringifyActions("{ touch tap 50 60; }");
+	TestParseStringifyActions("{ touch tap \"target\" timeout 2s; }");
+	TestParseStringifyActions("{ touch swipe img \"target.png\" timeout 2s left; }");
+}
+
 TEST_CASE("parse current mouse wheel actions") {
 	TestParseStringifyActions("{ mouse wheel-up; }");
 	TestParseStringifyActions("{ mouse wheel-down scroll 3; }");
@@ -102,6 +111,15 @@ TEST_CASE("parse hotplug actions") {
 	TestParseStringifyActions("{ ram remove 32Mb; }");
 	TestParseStringifyActions("{ cpu add 1; }");
 	TestParseStringifyActions("{ cpu remove 1; }");
+}
+
+TEST_CASE("parse reference-compatible power actions") {
+	TestParseStringifyActions("{ battery 0; }");
+	TestParseStringifyActions("{ battery 100; }");
+	TestParseStringifyActions("{ charging on; }");
+	TestParseStringifyActions("{ charging off; }");
+	TestParseStringifyActions("{ lid open; }");
+	TestParseStringifyActions("{ lid close; }");
 }
 
 TEST_CASE("parse current snapshot/video syntax and architecture-specific nvram") {

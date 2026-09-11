@@ -493,6 +493,24 @@ void Machine::validate_config() {
 	}
 #endif
 
+	if (config.count("battery")) {
+		if (config.at("battery").is_string()) {
+			const auto text = config.at("battery").get<std::string>();
+			size_t used = 0; int value = 0;
+			try { value = std::stoi(text, &used); } catch (...) { throw std::runtime_error("Unsupported value for \"battery\" attribute"); }
+			if (used != text.size()) throw std::runtime_error("Unsupported value for \"battery\" attribute");
+			config["battery"] = value;
+		}
+		if (!config.at("battery").is_number_integer() || config.at("battery").get<int>() < 0 || config.at("battery").get<int>() > 100)
+			throw std::runtime_error("Unsupported value for \"battery\" attribute: expected 0..100");
+	}
+	for (const char* key: {"charging", "lid"}) if (config.count(key) && !config.at(key).is_string())
+		throw std::runtime_error(std::string("Attribute \"") + key + "\" must be a string");
+	if (config.count("charging") && config.at("charging") != "on" && config.at("charging") != "off")
+		throw std::runtime_error("Unsupported value for \"charging\" attribute: expected \"on\" or \"off\"");
+	if (config.count("lid") && config.at("lid") != "open" && config.at("lid") != "close")
+		throw std::runtime_error("Unsupported value for \"lid\" attribute: expected \"open\" or \"close\"");
+
 	if (config.count("disk")) {
 		auto& disks = config.at("disk");
 

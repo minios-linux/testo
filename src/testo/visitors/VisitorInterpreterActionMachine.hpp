@@ -41,6 +41,7 @@ struct VisitorInterpreterActionMachine: public VisitorInterpreterAction {
 	std::string build_select_text_script(const IR::SelectText& text);
 	std::string build_select_img_script(const IR::SelectImg& img);
 	std::string build_select_imgtag_script(const IR::SelectImgTag& imgtag);
+	std::string build_select_ui_script(const IR::SelectUI& ui);
 	std::string build_select_imgtag_mouse_script(const IR::SelectImgTag& imgtag, const std::vector<std::shared_ptr<AST::MouseAdditionalSpecifier>>& specifiers);
 
 	bool visit_detect_js(const IR::SelectJS& js, const stb::Image<stb::RGB>& screenshot);
@@ -51,6 +52,8 @@ struct VisitorInterpreterActionMachine: public VisitorInterpreterAction {
 	void visit_release(const IR::Release& release);
 	void visit_mouse_move_selectable(const IR::MouseSelectable& mouse_selectable);
 	void visit_mouse(const IR::Mouse& mouse);
+	void visit_touch(const IR::Touch& touch);
+	Point resolve_touch_target(const IR::Touch& touch);
 	void visit_mouse_move_click(const IR::MouseMoveClick& mouse_move_click);
 	void visit_mouse_move_coordinates(const IR::MouseCoordinates& coordinates);
 	void visit_mouse_hold(const IR::MouseHold& mouse_hold);
@@ -68,6 +71,9 @@ struct VisitorInterpreterActionMachine: public VisitorInterpreterAction {
 	void visit_unplug_hostdev(const IR::PlugHostDev& plug_hostdev);
 	void visit_ram(const IR::Ram& ram);
 	void visit_cpu(const IR::Cpu& cpu);
+	void visit_battery(const IR::Battery& battery);
+	void visit_charging(const IR::Charging& charging);
+	void visit_lid(const IR::Lid& lid);
 	void visit_start(const IR::Start& start);
 	void visit_stop(const IR::Stop& stop);
 	void visit_shutdown(const IR::Shutdown& shutdown);
@@ -76,6 +82,7 @@ struct VisitorInterpreterActionMachine: public VisitorInterpreterAction {
 	nlohmann::json eval_js(const std::string& script, const stb::Image<stb::RGB>& screenshot);
 
 	std::shared_ptr<IR::Machine> vmc;
+	int32_t next_touch_tracking_id = 21;
 	coro::Timer timer;
 
 private:

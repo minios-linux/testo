@@ -49,13 +49,18 @@ add_executable(testo_unit_tests ${UNIT_TESTS_SRCS})
 target_sources(testo_unit_tests PRIVATE
 	${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/Channel.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/ExecuteContext.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/RecordingProtocol.cpp)
+	${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/RecordingProtocol.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/ActiveWindow.cpp)
 if (UNIX AND NOT APPLE)
 	target_sources(testo_unit_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../testo_guest_additions/src/RecordingTransport.cpp)
 endif()
 target_link_libraries(testo_unit_tests testo_core)
 
 if (UNIX AND NOT APPLE)
+	# Tests use deterministic libvirt doubles, never a live VM or real stream.
+	add_executable(testo_stream_buffer_tests EXCLUDE_FROM_ALL
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/guest_additions/stream_buffer_test.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/../../lib/qemu/Stream.cpp)
 	add_executable(testo_ga_record_test_client EXCLUDE_FROM_ALL
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/guest_additions/record_client.cpp)
 	target_link_libraries(testo_ga_record_test_client testo_core)

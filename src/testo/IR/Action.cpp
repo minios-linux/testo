@@ -152,6 +152,10 @@ std::string MouseSelectable::to_string() const {
 		result += "imgtag \"";
 		result += IR::SelectImgTag(p, stack, var_map).tag();
 		result += "\"";
+	} else if (auto p = std::dynamic_pointer_cast<AST::SelectUI>(ast_node->basic_select_expr)) {
+		result += "ui \"";
+		result += IR::SelectUI(p, stack, var_map).type();
+		result += "\"";
 	} else {
 		throw std::runtime_error("Where to go is unapplicable");
 	}
@@ -188,6 +192,8 @@ std::string MouseWheel::target_to_string() const {
 		return "image \"" + SelectImg(p, stack, var_map).img().str() + "\"";
 	} else if (auto p = std::dynamic_pointer_cast<AST::SelectImgTag>(ast_node->target)) {
 		return "imgtag \"" + SelectImgTag(p, stack, var_map).tag() + "\"";
+	} else if (auto p = std::dynamic_pointer_cast<AST::SelectUI>(ast_node->target)) {
+		return "ui \"" + SelectUI(p, stack, var_map).type() + "\"";
 	}
 	throw std::runtime_error("Unknown mouse wheel target type");
 }
@@ -202,6 +208,35 @@ TimeInterval MouseWheel::interval() const {
 
 int32_t MouseWheel::scroll() const {
 	return OptionSeq(ast_node->option_seq, stack).get<Number>("scroll", "TESTO_MOUSEWHEEL_DEFAULT_SCROLL").value();
+}
+
+std::string Touch::event_type() const { return ast_node->event.value(); }
+bool Touch::has_id() const { return ast_node->id != nullptr; }
+int32_t Touch::id() const {
+	if (!ast_node->id) throw std::runtime_error("Touch id is not specified");
+	return Number(ast_node->id, stack).value();
+}
+bool Touch::has_coordinates() const {
+	return std::dynamic_pointer_cast<AST::MouseCoordinates>(ast_node->target) != nullptr;
+}
+MouseCoordinates Touch::coordinates() const {
+	auto target = std::dynamic_pointer_cast<AST::MouseCoordinates>(ast_node->target);
+	if (!target) throw std::runtime_error("Touch coordinate target is not specified");
+	return {target, stack};
+}
+bool Touch::has_selectable() const {
+	return std::dynamic_pointer_cast<AST::MouseSelectable>(ast_node->target) != nullptr;
+}
+MouseSelectable Touch::selectable() const {
+	auto target = std::dynamic_pointer_cast<AST::MouseSelectable>(ast_node->target);
+	if (!target) throw std::runtime_error("Touch selectable target is not specified");
+	return {target, stack, var_map};
+}
+std::string Touch::direction() const { return ast_node->direction ? ast_node->direction.value() : std::string(); }
+TimeInterval Touch::timeout() const {
+	auto target = std::dynamic_pointer_cast<AST::MouseSelectable>(ast_node->target);
+	if (!target) throw std::runtime_error("Touch coordinate targets do not have a timeout");
+	return OptionSeq(target->option_seq, stack).get<TimeInterval>("timeout", "TESTO_TOUCH_TARGET_DEFAULT_TIMEOUT");
 }
 
 std::string SelectJS::script() const {
@@ -246,6 +281,10 @@ File SelectImg::img() const {
 }
 
 std::string SelectImgTag::tag() const {
+	return String(ast_node->str, stack, var_map).text();
+}
+
+std::string SelectUI::type() const {
 	return String(ast_node->str, stack, var_map).text();
 }
 
@@ -298,6 +337,10 @@ bool Ram::is_add() const {
 size_t Ram::megabytes() const {
 	return Size(ast_node->size, stack).megabytes();
 }
+
+int32_t Battery::charge() const { return Number(ast_node->charge, stack).value(); }
+bool Charging::enabled() const { return ast_node->state.value() == "on"; }
+bool Lid::open() const { return ast_node->state.value() == "open"; }
 
 bool Cpu::is_add() const {
 	return ast_node->operation.value() == "add";
