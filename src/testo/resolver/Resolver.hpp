@@ -3,6 +3,7 @@
 
 #include "Stack.hpp"
 #include "VarMap.hpp"
+#include <cstdint>
 #include <vector>
 #include <ostream>
 
