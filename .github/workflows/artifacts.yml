@@ -1,0 +1,165 @@
+name: Build artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        format: [DEB, RPM]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: ${{ matrix.format == 'DEB' && 'debian:trixie' || 'fedora:44' }}
+    steps:
+      - name: Install Debian build tools
+        if: matrix.format == 'DEB'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential cmake ninja-build python3 \
+            libvirt-dev libguestfs-dev libarchive-dev zlib1g-dev file
+      - name: Install Fedora build tools
+        if: matrix.format == 'RPM'
+        run: |
+          dnf -y install git gcc-c++ cmake ninja-build rpm-build python3 \
+            libvirt-devel libguestfs-devel libarchive-devel zlib-devel glibc-static libstdc++-static
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ci/actions/linux.sh "${{ matrix.format }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}-${{ matrix.format }}
+          path: dist/
+          if-no-files-found: error
+
+  arch:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - run: |
+          pacman -Syu --noconfirm --needed git cmake ninja libarchive libguestfs \
+            libvirt onnxruntime-cpu zlib qemu-system-x86 dnsmasq ffmpeg
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build as an unprivileged user
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          work=$(bash ci/arch/prepare.sh /tmp)
+          useradd -m builder
+          chown -R builder:builder "$work"
+          cd "$work"
+          runuser -u builder -- makepkg --cleanbuild
+          mkdir "$GITHUB_WORKSPACE/dist"
+          for name in testo testo-guest-additions testo-nn-server testo-recorder; do
+            cp "$name"-[0-9]*-x86_64.pkg.tar.zst "$GITHUB_WORKSPACE/dist/"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-x64
+          path: dist/
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, Win32]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare CPU SDK and CMake with WiX v3 support
+        run: |
+          python -m pip install cmake==3.31.6
+          if ('${{ matrix.arch }}' -eq 'x64') { python ci/actions/onnx_sdk.py win-x64 sdk }
+      - name: Build Windows installers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $arch = '${{ matrix.arch }}'
+          $nn = if ($arch -eq 'Win32') { '-DTESTO_BUILD_NN_SERVER=OFF' } else { "-DONNX_RUNTIME_DIR=$((Resolve-Path sdk).Path)" }
+          if (!(Test-Path "$env:WIX/bin/candle.exe")) { throw 'WiX v3 is required' }
+          $env:PATH = "$env:WIX/bin;$env:PATH"
+          foreach ($backend in 'QEMU','HYPERV') {
+            cmake -S . -B build-actions -G 'Visual Studio 17 2022' -A $arch `
+              $nn "-DTESTO_GUEST_ADDITIONS_HYPERVISOR=$backend"
+            $out = "dist/$($backend.ToLower())"
+            New-Item -ItemType Directory -Force $out | Out-Null
+            cmake --build build-actions --config Release --target testo-guest-additions-package
+            $suffix = if ($arch -eq 'Win32') { 'x86' } else { 'x64' }
+            Copy-Item 'build-actions/out/pkg/Testo Guest Additions.msi' "$out/testo-guest-additions-$suffix.msi"
+            if ($arch -eq 'x64' -and $backend -eq 'QEMU') {
+              foreach ($name in 'testo','testo-nn-server') {
+                cmake --build build-actions --config Release --target "$name-package"
+                $file = if ($name -eq 'testo') { 'Testo' } else { 'Testo NN Server' }
+                Copy-Item "build-actions/out/pkg/$file.msi" "dist/$name.msi"
+              }
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+
+  iso:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: inputs
+          pattern: '{linux,windows}-*'
+      - name: Assemble QEMU and Hyper-V Guest Additions media
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y genisoimage
+          mkdir -p ci/out/arm
+          for backend in qemu hyperv; do
+            for format in DEB RPM; do
+              for arch in x64 arm64; do
+                sub=$backend
+                if [[ $arch == arm64 ]]; then sub=arm/$backend; fi
+                mkdir -p "ci/tmp/$sub"
+                cp "inputs/linux-$arch-$format/$backend/testo-guest-additions.${format,,}" "ci/tmp/$sub/"
+              done
+            done
+            for arch in x64 Win32; do
+              cp inputs/windows-"$arch"/"$backend"/*.msi "ci/tmp/$backend/"
+            done
+          done
+          bash ci/build_testo_guest_additions_iso.sh
+          for backend in qemu hyperv; do
+            for sub in '' 'arm/'; do
+              iso="ci/out/${sub}testo-guest-additions-$backend.iso"
+              files=$(isoinfo -J -i "$iso" -f)
+              expected=(testo-guest-additions.deb testo-guest-additions.rpm)
+              if [[ -z $sub ]]; then
+                expected+=(autorun.inf autorun.js testo-guest-additions-x64.msi testo-guest-additions-x86.msi)
+              fi
+              for name in "${expected[@]}"; do grep -Fxq "/$name" <<< "$files"; done
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guest-additions-iso
+          path: ci/out/**/*.iso
+          if-no-files-found: error

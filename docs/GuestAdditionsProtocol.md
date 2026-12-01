@@ -11,13 +11,13 @@ Every request sent by the host protocol library contains `version` in addition t
 Typical request:
 
 ```json
-{"method":"get_tmp_dir","version":"3.6.8"}
+{"method":"get_tmp_dir","version":"4.0.0"}
 ```
 
 Typical successful response:
 
 ```json
-{"success":true,"result":{"path":"/tmp"},"version":"3.6.8"}
+{"success":true,"result":{"path":"/tmp"},"version":"4.0.0"}
 ```
 
 For protocol versions before 2.2.10, `error` is plain text. From 2.2.10 onward it is a base64-encoded, NUL-terminated error string. File streaming changed at 2.2.8: older peers embed base64 data in JSON; newer peers use raw 64-bit-length-prefixed payloads after the JSON metadata frame.
@@ -75,7 +75,7 @@ These methods are intended for `testo-guest-additions-cli`; they are not additio
 
 The host library provides `GuestAdditions::record(callback)`, and the Linux QEMU guest service implements its capture backend. This is a protocol-library API, not a new DSL action or a standalone recorder application. Other guest transports reject the capture request.
 
-Recording starts with `{"method":"record","version":"3.6.8"}`. Unlike `execute`, these frames keep `status` and event fields at the top level rather than inside `result`:
+Recording starts with `{"method":"record","version":"4.0.0"}`. Unlike `execute`, these frames keep `status` and event fields at the top level rather than inside `result`:
 
 | Status | Fields | Client behavior |
 | --- | --- | --- |

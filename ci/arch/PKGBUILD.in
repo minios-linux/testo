@@ -1,0 +1,65 @@
+pkgbase=testo
+pkgname=(testo testo-guest-additions testo-nn-server testo-recorder)
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='End-to-end tests for virtual machines'
+arch=(x86_64)
+url='https://github.com/minios-linux/testo'
+license=(MIT)
+makedepends=(cmake ninja libarchive libguestfs libvirt onnxruntime-cpu zlib)
+source=("testo-$pkgver.tar.gz")
+sha256sums=('@SHA256@')
+
+build() {
+  cmake -S "$srcdir/testo-$pkgver" -B build -G Ninja \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_STANDARD=11 -DCMAKE_SKIP_RPATH=ON
+  cmake --build build --target testo testo-guest-additions testo-guest-additions-cli \
+    testo_nn_server testo-recorder
+}
+
+check() {
+  cmake --build build --target testo_unit_tests testo_recorder_tests testo_stream_buffer_tests
+  build/out/sbin/testo_unit_tests
+  build/out/sbin/testo_recorder_tests
+  build/out/sbin/testo_stream_buffer_tests
+}
+
+_license() {
+  install -Dm644 "$srcdir/testo-$pkgver/LICENSE.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+package_testo() {
+  depends=(libarchive libguestfs libvirt qemu-system-x86 dnsmasq ffmpeg)
+  install -Dm755 build/out/sbin/testo "$pkgdir/usr/bin/testo"
+  install -d "$pkgdir/var/lib/libvirt/testo"
+  _license
+}
+
+package_testo-guest-additions() {
+  pkgdesc='Testo guest agent and command-line client'
+  depends=(gcc-libs)
+  install -Dm755 -t "$pkgdir/usr/bin" build/out/sbin/testo-guest-additions{,-cli}
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" \
+    "$srcdir/testo-$pkgver/src/testo_guest_additions/pkg/linux/testo-guest-additions.service"
+  _license
+}
+
+package_testo-nn-server() {
+  pkgdesc='Testo screen recognition server and text models'
+  depends=(onnxruntime zlib)
+  local root="$srcdir/testo-$pkgver/src/testo_nn_server"
+  install -Dm755 build/out/sbin/testo_nn_server "$pkgdir/usr/bin/testo-nn-server"
+  install -Dm644 -t "$pkgdir/usr/share/testo" "$root"/nn/*.onnx
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$root"/pkg/linux/systemd/*.service
+  install -Dm644 -t "$pkgdir/etc/testo" "$root/pkg/linux/sample-config.json"
+  _license
+}
+
+package_testo-recorder() {
+  pkgdesc='Guest input recorder and Testo scenario generator'
+  depends=(libvirt)
+  install -Dm755 build/out/sbin/testo-recorder "$pkgdir/usr/bin/testo-recorder"
+  install -Dm644 -t "$pkgdir/usr/share/doc/testo-recorder" "$srcdir/testo-$pkgver/docs/Recorder.md"
+  _license
+}
